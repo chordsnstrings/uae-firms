@@ -8,9 +8,8 @@ that add the most not-yet-fetched places, and stopping at --budget dollars.
   python pipeline/uae/places_crawl.py discover
   python pipeline/uae/places_crawl.py fetch --budget 95
 """
-import argparse, json, os, sys, threading, time
-from concurrent.futures import ThreadPoolExecutor
-import requests
+import argparse, json, os, subprocess, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 D = os.path.join(ROOT, "data", "interim", "uae")
@@ -48,18 +47,32 @@ def search(qkey, rect, mask):
         if tok:
             body["pageToken"] = tok
         for attempt in range(8):
-            r = requests.post(URL, timeout=30, json=body, headers={"X-Goog-Api-Key": os.environ["GOOGLE_PLACES_API_KEY"], "X-Goog-FieldMask": mask})
-            if r.status_code not in (429, 500, 502, 503):
+            code, j = post(body, mask)
+            if code not in (0, 429, 500, 502, 503):
                 break
             time.sleep(min(60, 5 * (attempt + 1)))
         made += 1
-        if r.status_code != 200:
-            raise RuntimeError(f"{r.status_code} {r.text[:200]}")
-        j = r.json()
+        if code != 200:
+            raise RuntimeError(f"{code} {str(j)[:200]}")
         out += j.get("places", [])
         tok = j.get("nextPageToken")
         if not tok:
             return out, made
+
+
+def post(body, mask):
+    """POST via curl with a hard wall-clock limit (requests can hang on the proxy tunnel)."""
+    try:
+        p = subprocess.run(["curl", "-s", "--max-time", "40", "-X", "POST", URL, "-H", "Content-Type: application/json",
+                            "-H", "X-Goog-Api-Key: " + os.environ["GOOGLE_PLACES_API_KEY"], "-H", "X-Goog-FieldMask: " + mask,
+                            "-d", json.dumps(body), "-w", "\n%{http_code}"], capture_output=True, text=True, timeout=50)
+    except subprocess.TimeoutExpired:
+        return 0, {}
+    text, _, code = p.stdout.rpartition("\n")
+    try:
+        return int(code or 0), (json.loads(text) if text.strip() else {})
+    except ValueError:
+        return int(code or 0) if code.isdigit() else 0, {}
 
 
 def split(rect):
@@ -90,7 +103,9 @@ def discover():
                     todo.append((k, r))
                 elif old["saturated"] and not old["leaf"]:  # resumed: expand without re-searching
                     nxt += [(k, c) for c in split(r)]
-            for k, r, ids, made in ex.map(work, todo):
+            futs = [ex.submit(work, t) for t in todo]
+            for fut in as_completed(futs):
+                k, r, ids, made = fut.result()
                 reqs += made
                 full, small = len(ids) >= 60, (r[2] - r[0]) <= MIN_SPAN
                 rec = {"q": k, "rect": [round(v, 6) for v in r], "ids": ids, "saturated": full, "leaf": (not full) or small}
@@ -124,7 +139,7 @@ def fetch(budget):
                 print(f"budget stop: ${spent:.2f} spent, {len(missing):,} places not fetched")
                 break
             with ThreadPoolExecutor(4) as ex:
-                results = list(ex.map(lambda x: search(x["q"], tuple(x["rect"]), FULL_MASK), batch))
+                results = list(ex.map(lambda x: search(x["q"], tuple(x["rect"]), FULL_MASK), batch))  # curl caps each call
             for x, (places, made) in zip(batch, results):
                 spent += made * PRICE_ENTERPRISE
                 for p in places:

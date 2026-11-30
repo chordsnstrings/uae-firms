@@ -6,3 +6,4 @@ data/
 dashboard/*.json
 __pycache__/
 *.pyc
+dashboard_uae/*.json

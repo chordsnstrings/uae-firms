@@ -37,11 +37,35 @@ def emirate(p):
     return next((v for k, v in EMIRATES.items() if k in a), "")
 
 
+PLACEHOLDER = re.compile(r"^(you|your|yourname|name|john|johndoe|jane|example|user|test|email|someone)@|@(company|doe|mysite|yoursite|"
+                         r"website|domainname|yourcompany|example|sentry)\.|@.*\.(js|css|png|jpe?g|svg|webp|gif)$|\.[a-z]{7,}$", re.I)
+
+
+def sitedom(url):
+    h = re.sub(r"^https?://", "", url or "").split("/")[0].lower()
+    return h[4:] if h.startswith("www.") else h
+
+
+AREA_EN = {"الخليج التجاري": "Business Bay", "المركز التجاري الأولي": "Trade Centre 1", "المركز التجاري الثانية": "Trade Centre 2",
+    "بور سعيد": "Port Saeed", "الثنيه الخامسة": "Al Thanyah 5 (JLT)", "الثنيه الأولى": "Al Thanyah 1", "القرهود": "Al Garhoud",
+    "الدانة": "Al Danah", "ند حصه": "Nadd Hessa", "الكرامة": "Al Karama", "عود ميثاء": "Oud Metha", "المنخول": "Al Mankhool",
+    "الوصل": "Al Wasl", "برج خليفة": "Burj Khalifa", "هور العنز شرق": "Hor Al Anz East", "هور العنز": "Hor Al Anz",
+    "النهدة الأولى": "Al Nahda 1", "مجمع دبي للاستثمار الأول": "Dubai Investments Park 1", "الصفوح 2": "Al Sufouh 2",
+    "البرشاء الأولى": "Al Barsha 1", "المطينة": "Al Muteena", "النخيل": "Al Nakheel", "المرقبات": "Al Muraqqabat",
+    "الرقعة الحمراء": "Al Riqa Al Hamra", "ورسان الأولى": "Warsan 1", "مصفح": "Musaffah", "تجارية مويلح": "Muwaileh Commercial",
+    "مدينة محمد بن زايد": "Mohammed Bin Zayed City", "الحصن": "Al Hosn", "زعبيل الثانية": "Za'abeel 2", "ند الشبا 1": "Nad Al Sheba 1",
+    "أم هرير الثانية": "Umm Hurair 2", "الرقة": "Al Rigga", "الخبيصي": "Al Khabisi", "الزاهية": "Al Zahiyah",
+    "القوز الصناعية الثالثة": "Al Quoz Industrial 3", "السوق الكبير": "Al Souq Al Kabeer", "نايف": "Naif", "القصيص": "Al Qusais",
+    "الغوير": "Al Ghuwair", "مطار دبي الدولي": "Dubai International Airport", "المنطقة الحرة": "Free Zone", "ضاحيةالمجاز": "Al Majaz",
+    "آل نهيان": "Al Nahyan", "أبو هيل": "Abu Hail"}
+
+
 def area(p):
     for want in ("sublocality_level_1", "neighborhood", "sublocality", "locality"):
         for c in p.get("addressComponents", []):
             if want in c.get("types", []):
-                return c.get("longText", "")
+                t = c.get("longText", "")
+                return AREA_EN.get(t, t)
     return ""
 
 
@@ -64,6 +88,12 @@ def main():
             except json.JSONDecodeError:
                 continue
             sites[s["id"]] = s
+    # an address seen on >=3 different websites none of which is its own domain = theme placeholder or agent
+    seen = defaultdict(set)
+    for pid, s in sites.items():
+        for e in s.get("emails", []):
+            seen[e.lower()].add(sitedom((places.get(pid) or {}).get("websiteUri", "")))
+    shared = {e for e, ds in seen.items() if len(ds) >= 3 and e.split("@")[1] not in ds}
     out, dropped = [], defaultdict(int)
     for pid, p in places.items():
         name = (p.get("displayName") or {}).get("text", "").strip()
@@ -84,7 +114,7 @@ def main():
         if "accounting" in types and "Accounting & bookkeeping" not in cats and "Audit & assurance" not in cats:
             cats.insert(0, "Accounting & bookkeeping")
         cats = cats or ["CFO & advisory"]
-        emails = s.get("emails", [])
+        emails = [e for e in s.get("emails", []) if e.lower() not in shared and not PLACEHOLDER.search(e)]
         phones = [x for x in [p.get("internationalPhoneNumber", "")] if x] + [x for x in s.get("phones", []) if x.replace(" ", "") != p.get("internationalPhoneNumber", "").replace(" ", "")]
         named = [e for e in emails if not GENERIC.match(e)]
         rating, reviews = p.get("rating"), p.get("userRatingCount", 0) or 0

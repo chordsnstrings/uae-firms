@@ -4,17 +4,25 @@ from collections import defaultdict
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 D = os.path.join(ROOT, "data", "interim", "uae")
-FIN = re.compile(r"account|audit|\btax\b|\bvat\b|book-?keep|chartered|\bcfo\b|financ|business set-?up|company formation|"
-                 r"incorporat|corporate service|consult|advis|liquidat|zakat|\bpro services\b|management services", re.I)
+NETWORKS = r"grant thornton|kpmg|deloitte|pwc|pricewaterhouse|ernst|\bey\b|\bbdo\b|mazars|forvis|crowe|\brsm\b|baker tilly|moore|nexia|kreston|\bhlb\b|\bpkf\b|talal abu"
+FIN = re.compile(r"account|audit|\btax|\bvat\b|book.?keep|chartered|\bcfo\b|financ|business set-?up|company formation|company registration|"
+                 r"incorporat|corporate service|consult|advis|liquidat|zakat|\bpro services\b|management services|businessm[ae]n service|"
+                 r"حساب|محاسب|تدقيق|مراجع|ضريب|" + NETWORKS, re.I)
+# clear finance/setup wording: overrides Google's frequent mislabels (setup firms tagged travel_agency etc.)
+STRONG = re.compile(r"account|audit|\btax|\bvat\b|book.?keep|chartered|\bcfo\b|business set-?up|company (?:formation|setup|registration)|"
+                    r"incorporat|corporate service|liquidat|zakat|\bpro services\b|businessm[ae]n service|حساب|محاسب|تدقيق|ضريب|" + NETWORKS, re.I)
 EXCLUDE_TYPES = {"bank", "atm", "insurance_agency", "real_estate_agency", "car_dealer", "car_rental", "restaurant", "cafe",
     "lodging", "hotel", "hospital", "doctor", "school", "university", "travel_agency", "store", "clothing_store", "electronics_store",
     "furniture_store", "supermarket", "grocery_store", "beauty_salon", "gym", "lawyer", "embassy", "local_government_office",
     "courier_service", "moving_company", "storage", "gas_station", "car_repair", "pharmacy", "dentist"}
 EMIRATES = {"dubai": "Dubai", "abu dhabi": "Abu Dhabi", "sharjah": "Sharjah", "ajman": "Ajman", "umm al quwain": "Umm Al Quwain",
-            "umm al-quwain": "Umm Al Quwain", "ras al khaimah": "Ras Al Khaimah", "ras al-khaimah": "Ras Al Khaimah", "fujairah": "Fujairah"}
-CATS = [("Audit & assurance", r"audit|chartered|assurance"), ("Accounting & bookkeeping", r"account|book-?keep"),
-        ("Tax & VAT", r"\btax\b|\bvat\b|zakat"), ("CFO & advisory", r"\bcfo\b|financ|advis|consult"),
-        ("Business setup", r"business set-?up|company formation|incorporat|corporate service|\bpro\b")]
+            "umm al-quwain": "Umm Al Quwain", "ras al khaimah": "Ras Al Khaimah", "ras al-khaimah": "Ras Al Khaimah", "fujairah": "Fujairah",
+            # Google sometimes answers in Arabic despite languageCode=en
+            "دبي": "Dubai", "أبو ظبي": "Abu Dhabi", "ابوظبي": "Abu Dhabi", "الشارقة": "Sharjah", "عجمان": "Ajman",
+            "أم القيوين": "Umm Al Quwain", "رأس الخيمة": "Ras Al Khaimah", "الفجيرة": "Fujairah"}
+CATS = [("Audit & assurance", r"audit|chartered|assurance|تدقيق|مراجع"), ("Accounting & bookkeeping", r"account|book.?keep|حساب|محاسب"),
+        ("Tax & VAT", r"\btax|\bvat\b|zakat|ضريب"), ("CFO & advisory", r"\bcfo\b|financ|advis|consult"),
+        ("Business setup", r"business set-?up|company formation|company registration|incorporat|corporate service|\bpro\b|businessm[ae]n service")]
 GENERIC = re.compile(r"^(info|contact|admin|office|hello|enquir|inquir|sales|support|mail|accounts?|uae|dubai|team)\b", re.I)
 
 
@@ -67,7 +75,7 @@ def main():
         em = emirate(p)
         if not em:
             dropped["outside UAE"] += 1; continue
-        if types & EXCLUDE_TYPES and "accounting" not in types:
+        if types & EXCLUDE_TYPES and "accounting" not in types and not STRONG.search(name):
             dropped["unrelated type"] += 1; continue
         if "accounting" not in types and not FIN.search(name) and not FIN.search(site_txt) and not set(s.get("services", [])) & {"Accounting", "Audit", "VAT", "Bookkeeping", "Corporate tax"}:
             dropped["not finance"] += 1; continue

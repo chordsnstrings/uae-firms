@@ -149,6 +149,9 @@ def fetch(budget):
                 break
             leaves.sort(key=lambda x: -len(set(x["ids"]) & missing))
             batch = [x for x in leaves[:8] if set(x["ids"]) & missing]
+            if not batch:  # the rest were not returned again by Google; no unused leaf holds them
+                print(f"{len(missing):,} places not returned on re-query")
+                break
             est = sum(max(1, -(-len(x["ids"]) // 20)) for x in batch) * PRICE_ENTERPRISE
             if spent + est > budget:
                 print(f"budget stop: ${spent:.2f} spent, {len(missing):,} places not fetched")

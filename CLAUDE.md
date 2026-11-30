@@ -18,3 +18,11 @@ Decisions (don't re-derive):
   collections `outreach` and `firm_outreach`. All dashboard/*.json files hold contacts: gitignored.
 
 Verify: run the touched pipeline step only; `python pipeline/export.py` prints coverage counts.
+
+UAE finance firms (separate artifact, page dashboard_uae/index.html, db collection `uae_outreach`):
+- Scope = finance-adjacent: accounting, audit, tax/VAT, bookkeeping, CFO, business setup. Google cap $100.
+- pipeline/uae/places_crawl.py: discover = free IDs-only Text Search over UAE rectangles split 4-way when a
+  query returns 60 (resumable nodes.jsonl, watchdog exit + wrapper loop on hangs); fetch = Enterprise mask
+  on leaf rects, greedy, `--budget 95`. scrape_sites.py = websites (emails, phones, WhatsApp, services,
+  free zones, approved auditor, FTA agent, networks). build.py = filters/categories/score ->
+  dashboard_uae/uae_firms.json (gitignored) + data/out/uae_firms.csv.

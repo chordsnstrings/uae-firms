@@ -56,7 +56,7 @@ def search(qkey, rect, mask):
             raise RuntimeError(f"{code} {str(j)[:200]}")
         out += j.get("places", [])
         tok = j.get("nextPageToken")
-        if not tok:
+        if not tok or made >= 3:
             return out, made
 
 
@@ -88,6 +88,15 @@ def discover():
         done = {rkey(x["q"], x["rect"]): x for x in map(json.loads, open(NODES))}
     frontier = [(k, UAE) for k in QUERIES]
     reqs = 0
+    last = [time.time()]
+
+    def watchdog():  # a stuck thread blocks as_completed forever: exit so the wrapper loop resumes
+        while True:
+            time.sleep(30)
+            if time.time() - last[0] > 300:
+                print("watchdog: no progress for 5 min, exiting for restart", flush=True)
+                os._exit(3)
+    threading.Thread(target=watchdog, daemon=True).start()
 
     def work(item):
         k, r = item
@@ -105,13 +114,19 @@ def discover():
                     nxt += [(k, c) for c in split(r)]
             futs = [ex.submit(work, t) for t in todo]
             for fut in as_completed(futs):
-                k, r, ids, made = fut.result()
+                last[0] = time.time()
+                try:
+                    k, r, ids, made = fut.result()
+                except Exception as err:  # skipped now, retried on the next resume
+                    print("search failed:", err, flush=True)
+                    continue
                 reqs += made
                 full, small = len(ids) >= 60, (r[2] - r[0]) <= MIN_SPAN
                 rec = {"q": k, "rect": [round(v, 6) for v in r], "ids": ids, "saturated": full, "leaf": (not full) or small}
                 fh.write(json.dumps(rec) + "\n"); fh.flush()
                 if full and not small:
                     nxt += [(k, c) for c in split(r)]
+            last[0] = time.time()
             print(f"level: searched {len(todo)} rects, next {len(nxt)}, requests {reqs}", flush=True)
             frontier = nxt
     nodes = [json.loads(l) for l in open(NODES)]

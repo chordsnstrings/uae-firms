@@ -97,7 +97,9 @@ def main():
     out.sort(key=lambda r: -r["score"])
     os.makedirs(os.path.join(ROOT, "dashboard_uae"), exist_ok=True)
     with open(os.path.join(ROOT, "dashboard_uae", "uae_firms.json"), "w") as f:
-        f.write("[\n" + ",\n".join(json.dumps(r, separators=(",", ":"), ensure_ascii=False) for r in out) + "\n]\n")
+        # U+FFFD (bad page encodings) and control chars break the artifact publish: drop them from every string
+        bad = re.compile(r"[\ufffd\x00-\x08\x0b\x0c\x0e-\x1f]")
+        f.write("[\n" + ",\n".join(bad.sub("", json.dumps(r, separators=(",", ":"), ensure_ascii=False)) for r in out) + "\n]\n")
     os.makedirs(os.path.join(ROOT, "data", "out"), exist_ok=True)
     with open(os.path.join(ROOT, "data", "out", "uae_firms.csv"), "w", newline="") as f:
         w = csv.writer(f)

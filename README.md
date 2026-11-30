@@ -51,3 +51,16 @@ notes are stored in the artifact's shared database (`outreach/<employer id>`, `f
 
 Google Places Text Search with website/phone fields bills at the Enterprise SKU (~$35 per 1,000 requests
 after the monthly free allowance). Results are cached in `data/interim/places_cache.jsonl`.
+
+## UAE finance firms (separate dashboard)
+
+Accounting, audit, tax/VAT, bookkeeping, CFO and business-setup firms across the UAE, from Google Places
+plus each firm's website.
+
+```bash
+export GOOGLE_PLACES_API_KEY=...   # never commit
+python pipeline/uae/places_crawl.py discover         # free (IDs-only field mask)
+python pipeline/uae/places_crawl.py fetch --budget 95  # paid Enterprise details, stops at the budget
+python pipeline/uae/scrape_sites.py                  # free website scan
+python pipeline/uae/build.py                         # dashboard_uae/uae_firms.json + data/out/uae_firms.csv
+```

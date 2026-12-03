@@ -26,3 +26,14 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   on leaf rects, greedy, `--budget 95`. scrape_sites.py = websites (emails, phones, WhatsApp, services,
   free zones, approved auditor, FTA agent, networks). build.py = filters/categories/score ->
   dashboard_uae/uae_firms.json (gitignored) + data/out/uae_firms.csv.
+
+Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
+doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):
+- User's game: all genres, Steam/PC only; markets US, Japan, China; deliverable = list only (no outreach sending).
+- Sources: Steam curators (public ajaxgetcurators per store language english/schinese/tchinese/japanese; detail +
+  50 picks for >=100 followers; picks tagged via IStoreBrowseService/GetItems) and YouTube Data API (key must
+  have YouTube Data API v3 enabled; 62 searches ~8.1k units/day; RSS for recent uploads). Bilibili blocked
+  (signed-request anti-bot; denied by safety classifier) - don't retry without the user's explicit OK.
+- Genre = Steam tags of picks (curators) / keywords EN-JA-ZH (YouTube); buckets in build.GENRES.
+- contacts.py scans linked websites / link-in-bio pages for emails + socials. All curators reachable via
+  Steam Curator Connect.

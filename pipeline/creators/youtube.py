@@ -1,0 +1,148 @@
+"""YouTube creators who review / play indie games, in English, Japanese and Chinese.
+
+YouTube Data API v3 (key from env GOOGLE_PLACES_API_KEY or YOUTUBE_API_KEY; free quota 10,000 units/day).
+search.list = 100 units, channels.list = 1 unit per 50 channels. Recent uploads come from the public RSS feed (no quota).
+
+  python pipeline/creators/youtube.py search     # yt_search.jsonl (video hits -> channel ids), stops near the daily quota
+  python pipeline/creators/youtube.py channels   # yt_channels.jsonl (stats, country, description, keywords)
+  python pipeline/creators/youtube.py recent     # yt_recent.jsonl (last 15 upload titles + dates per channel)
+"""
+import datetime, html, json, os, re, subprocess, sys, time, urllib.parse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
+D = os.path.join(ROOT, "data", "interim", "creators")
+SEARCH, CHANNELS, RECENT, QUOTA = (os.path.join(D, f) for f in ("yt_search.jsonl", "yt_channels.jsonl", "yt_recent.jsonl", "yt_quota.json"))
+KEY = os.environ.get("YOUTUBE_API_KEY") or os.environ.get("GOOGLE_PLACES_API_KEY", "")
+DAILY_CAP = 9500
+SINCE = "2025-06-01T00:00:00Z"
+MIN_SUBS = 1000
+
+# (query, language, region, genre hint, pages)
+Q = []
+for q, g, n in [("indie game review", "Indie general", 3), ("new indie games", "Indie general", 2), ("hidden gem indie games", "Indie general", 2),
+                ("best indie games 2026", "Indie general", 2), ("indie games you missed", "Indie general", 1), ("steam next fest demos", "Indie general", 2),
+                ("upcoming indie games", "Indie general", 1), ("indie game first impressions", "Indie general", 1), ("steam demo gameplay", "Indie general", 1),
+                ("roguelike review", "Roguelike", 2), ("roguelite gameplay new", "Roguelike", 1), ("deckbuilder roguelike", "Roguelike", 1),
+                ("bullet heaven survivors like", "Roguelike", 1), ("metroidvania indie review", "Action", 1), ("indie action game review", "Action", 1),
+                ("soulslike indie game", "Action", 1), ("indie horror games", "Horror", 2), ("horror game review", "Horror", 1),
+                ("psychological horror indie game", "Horror", 1), ("horror game demo", "Horror", 1), ("cozy games", "Cozy & casual", 2),
+                ("cozy indie games new", "Cozy & casual", 1), ("farming sim game", "Cozy & casual", 1), ("colony sim", "Simulation & management", 1),
+                ("city builder review", "Simulation & management", 1), ("management sim game", "Simulation & management", 1),
+                ("automation factory game", "Simulation & management", 1), ("strategy game review", "Strategy", 1), ("indie strategy game", "Strategy", 1),
+                ("survival crafting game", "Survival & crafting", 1), ("puzzle game review", "Puzzle", 1), ("narrative indie game", "Story & adventure", 1),
+                ("story driven indie game", "Story & adventure", 1), ("visual novel review", "Story & adventure", 1), ("indie rpg review", "RPG", 1)]:
+    Q.append((q, "en", "US", g, n))
+for q, g in [("インディーゲーム 紹介", "Indie general"), ("インディーゲーム 実況", "Indie general"), ("Steam おすすめ インディーゲーム", "Indie general"),
+             ("Steam 新作 ゲーム 紹介", "Indie general"), ("体験版 実況 Steam", "Indie general"), ("ホラーゲーム 実況", "Horror"),
+             ("ローグライク 実況", "Roguelike"), ("ローグライト ゲーム", "Roguelike"), ("メトロイドヴァニア", "Action"), ("まったりゲーム 実況", "Cozy & casual"),
+             ("シミュレーションゲーム 実況", "Simulation & management"), ("経営シミュレーション ゲーム", "Simulation & management"),
+             ("ストラテジーゲーム 実況", "Strategy"), ("パズルゲーム 実況", "Puzzle"), ("ノベルゲーム 実況", "Story & adventure"),
+             ("サバイバルゲーム 実況 Steam", "Survival & crafting")]:
+    Q.append((q, "ja", "JP", g, 2 if g == "Indie general" else 1))
+for q, g, region, lang in [("独立游戏 推荐", "Indie general", "TW", "zh-Hans"), ("独立游戏 评测", "Indie general", "TW", "zh-Hans"),
+                           ("Steam 新游 推荐", "Indie general", "TW", "zh-Hans"), ("独立遊戲 推薦", "Indie general", "TW", "zh-Hant"),
+                           ("Steam 遊戲 推薦", "Indie general", "TW", "zh-Hant"), ("恐怖游戏 实况", "Horror", "TW", "zh-Hans"),
+                           ("恐怖遊戲 實況", "Horror", "TW", "zh-Hant"), ("肉鸽 游戏 推荐", "Roguelike", "TW", "zh-Hans"),
+                           ("模拟经营 游戏 推荐", "Simulation & management", "TW", "zh-Hans"), ("解谜游戏 推荐", "Puzzle", "TW", "zh-Hans"),
+                           ("策略游戏 推荐", "Strategy", "TW", "zh-Hans")]:
+    Q.append((q, lang, region, g, 2 if g == "Indie general" else 1))
+
+
+def api(path, params):
+    url = f"https://www.googleapis.com/youtube/v3/{path}?" + urllib.parse.urlencode(dict(params, key=KEY))
+    for a in range(5):
+        try:
+            p = subprocess.run(["curl", "-s", "--max-time", "30", "-w", "\n%{http_code}", url], capture_output=True, text=True, timeout=40)
+            body, _, code = p.stdout.rpartition("\n")
+        except subprocess.TimeoutExpired:
+            body, code = "", "0"
+        if code == "200":
+            return json.loads(body)
+        if code in ("0", "500", "503"):
+            time.sleep(5 * (a + 1)); continue
+        raise RuntimeError(f"{code} {body[:300]}")
+    raise RuntimeError("YouTube API unreachable")
+
+
+def quota(add=0):
+    today = datetime.datetime.utcnow().strftime("%Y-%m-%d")  # quota resets at midnight Pacific; UTC day is close enough with the cap margin
+    q = json.load(open(QUOTA)) if os.path.exists(QUOTA) else {}
+    q[today] = q.get(today, 0) + add
+    json.dump(q, open(QUOTA, "w"))
+    return q[today]
+
+
+def cmd_search():
+    done = {(json.loads(l)["q"], json.loads(l)["page"]) for l in open(SEARCH)} if os.path.exists(SEARCH) else set()
+    with open(SEARCH, "a") as fh:
+        for q, lang, region, genre, pages in Q:
+            tok = ""
+            for page in range(pages):
+                if (q, page) in done:
+                    tok = None  # cannot resume mid-pagination without the token; later pages of a done query are skipped
+                    break
+                if quota() + 100 > DAILY_CAP:
+                    print("daily quota reached; run again tomorrow to continue"); return
+                params = {"part": "snippet", "type": "video", "q": q, "maxResults": 50, "relevanceLanguage": lang, "regionCode": region,
+                          "publishedAfter": SINCE, "order": "relevance"}
+                if tok:
+                    params["pageToken"] = tok
+                j = api("search", params); quota(100)
+                hits = [{"channelId": it["snippet"]["channelId"], "channel": it["snippet"]["channelTitle"], "title": it["snippet"]["title"]}
+                        for it in j.get("items", [])]
+                fh.write(json.dumps({"q": q, "page": page, "lang": lang, "genre": genre, "hits": hits}, ensure_ascii=False) + "\n"); fh.flush()
+                tok = j.get("nextPageToken")
+                if not tok:
+                    break
+            print(f"{q}: done (quota used today {quota()})", flush=True)
+
+
+def cmd_channels():
+    ids = {h["channelId"] for l in open(SEARCH) for h in json.loads(l)["hits"]}
+    have = {json.loads(l)["id"] for l in open(CHANNELS)} if os.path.exists(CHANNELS) else set()
+    todo = sorted(ids - have)
+    print(f"{len(todo)} channels to look up")
+    with open(CHANNELS, "a") as fh:
+        for i in range(0, len(todo), 50):
+            j = api("channels", {"part": "snippet,statistics,brandingSettings,topicDetails", "id": ",".join(todo[i:i + 50]), "maxResults": 50})
+            quota(1)
+            for it in j.get("items", []):
+                sn, st, br = it.get("snippet", {}), it.get("statistics", {}), it.get("brandingSettings", {}).get("channel", {})
+                fh.write(json.dumps({"id": it["id"], "title": sn.get("title", ""), "handle": sn.get("customUrl", ""), "description": sn.get("description", ""),
+                                     "country": sn.get("country", "") or br.get("country", ""), "lang": sn.get("defaultLanguage", ""),
+                                     "keywords": br.get("keywords", ""), "published": sn.get("publishedAt", ""),
+                                     "subs": int(st.get("subscriberCount", 0) or 0), "hiddenSubs": st.get("hiddenSubscriberCount", False),
+                                     "views": int(st.get("viewCount", 0) or 0), "videos": int(st.get("videoCount", 0) or 0),
+                                     "topics": [t.rsplit("/", 1)[-1] for t in it.get("topicDetails", {}).get("topicCategories", [])],
+                                     "thumb": sn.get("thumbnails", {}).get("default", {}).get("url", "")}, ensure_ascii=False) + "\n")
+            fh.flush()
+
+
+def rss(cid):
+    try:
+        p = subprocess.run(["curl", "-s", "--max-time", "20", f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}"],
+                           capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return {"id": cid, "videos": []}
+    vids = []
+    for e in p.stdout.split("<entry>")[1:]:
+        t, d, v = (re.search(r, e) for r in (r"<title>(.*?)</title>", r"<published>(.*?)</published>", r'<media:statistics views="(\d+)"'))
+        vids.append({"title": html.unescape(t.group(1)) if t else "", "date": d.group(1)[:10] if d else "", "views": int(v.group(1)) if v else 0})
+    return {"id": cid, "videos": vids}
+
+
+def cmd_recent():
+    chans = [json.loads(l) for l in open(CHANNELS)]
+    have = {json.loads(l)["id"] for l in open(RECENT)} if os.path.exists(RECENT) else set()
+    todo = [c["id"] for c in chans if c["subs"] >= MIN_SUBS and c["id"] not in have]
+    print(f"{len(todo)} channels for recent uploads")
+    with open(RECENT, "a") as fh, ThreadPoolExecutor(8) as ex:
+        for fut in as_completed([ex.submit(rss, c) for c in todo]):
+            fh.write(json.dumps(fut.result(), ensure_ascii=False) + "\n"); fh.flush()
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    os.makedirs(D, exist_ok=True)
+    {"search": cmd_search, "channels": cmd_channels, "recent": cmd_recent}[sys.argv[1]]()

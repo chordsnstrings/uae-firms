@@ -1,0 +1,358 @@
+<title>Indie Game Creators</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* VOICE work: an outreach ledger for an indie game launch
+   IDEA a press-key distribution sheet: who covers what, how to reach them, who has been sent a key
+   PICTURE the genre board: one bar per genre, counted for the current market, click to work that genre
+   COLOUR white ground, ink #0b0b10, signal green #00a862 leads, mist #eafaf2; night #07130d
+   TYPE Space Grotesk 500/700 display + Inter text
+   LAYOUT laptop: title + market tabs, genre board full width, filters, dense rows; phone: same order stacked */
+:root { color-scheme: light dark;
+  --bg: light-dark(#ffffff, #07130d); --surface: light-dark(#ffffff, #0d1d15); --sunk: light-dark(#f2f4f3, #13261c);
+  --line: light-dark(#dfe4e1, #23392d); --ink: light-dark(#0b0b10, #e6efe9); --muted: light-dark(#59625d, #93a59a);
+  --accent: light-dark(#00a862, #2fd38a); --accent-ink: light-dark(#ffffff, #04170d); --mist: light-dark(#eafaf2, #12301f);
+  --warn: light-dark(#8a5a00, #f0c060); --warn-bg: light-dark(#fff4dc, #2d2410);
+  --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif; --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace }
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); overflow-x: clip; margin: 0;
+  padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); padding-block: 22px 48px }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px }
+.top { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: end; justify-content: space-between }
+h1 { font: 700 clamp(2rem, 4vw, 2.9rem)/1.05 var(--display); letter-spacing: -0.02em; margin: 0 }
+.sub { color: var(--muted); margin: 6px 0 0; max-width: 68ch }
+.stats { display: flex; flex-wrap: wrap; gap: 6px 26px; font-variant-numeric: tabular-nums }
+.stat b { display: block; font: 700 1.45rem/1.1 var(--display) }
+.stat span { font-size: .8rem; color: var(--muted) }
+.stat.lead b { color: var(--accent) }
+.tabs { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; background: var(--sunk) }
+.tabs button { font: 600 .9rem var(--body); border: 0; background: transparent; color: var(--ink); padding: 8px 14px; border-radius: 7px; cursor: pointer; min-height: 40px }
+.tabs button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink) }
+.board { background: var(--mist); border-radius: 14px; padding: 16px clamp(14px, 2vw, 22px) 12px }
+.board h2 { font: 700 1.05rem/1.2 var(--display); margin: 0 0 10px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+.board h2 small { font: 400 .85rem var(--body); color: var(--muted) }
+.gbars { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 4px 28px }
+.gbar { display: grid; grid-template-columns: 11.5em minmax(0, 1fr) max-content; align-items: center; gap: 10px; border: 0; background: transparent;
+  color: var(--ink); font: 500 .9rem var(--body); text-align: left; padding: 5px 6px; border-radius: 7px; cursor: pointer }
+.gbar:hover { background: color-mix(in srgb, var(--accent) 10%, transparent) }
+.gbar[aria-pressed=true] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent) }
+.gbar .track { height: 14px; background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 3px; overflow: hidden }
+.gbar .fill { height: 100%; background: var(--accent); border-radius: 3px }
+.gbar .n { font: 500 .85rem var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5 }
+.filters .search { grid-column: span 2 }
+label.f { display: grid; gap: 3px; font-size: .8rem; color: var(--muted) }
+input, select, textarea { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; width: 100% }
+select { font-size: 15px }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px 16px; grid-column: 1 / -1; font-size: .88rem }
+.toggles label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer }
+.toggles input { width: auto }
+.notice { font-size: .9rem; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--ink) }
+.count { font-size: .88rem; color: var(--muted) }
+.list { display: grid; gap: 6px }
+.row { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: grid;
+  grid-template-columns: 44px minmax(0, 2.3fr) minmax(0, 1.8fr) minmax(0, 1.3fr) 40px; gap: 12px; padding: 12px; align-items: start }
+.row.is-done { background: var(--mist); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)) }
+.tick { width: 34px; height: 34px; border-radius: 8px; border: 2px solid var(--line); background: var(--bg); cursor: pointer; display: grid; place-items: center; padding: 0 }
+.tick svg { width: 20px; height: 20px; stroke: var(--accent-ink); stroke-width: 3; fill: none; opacity: 0 }
+.tick[aria-pressed=true] { background: var(--accent); border-color: var(--accent) }
+.tick[aria-pressed=true] svg { opacity: 1 }
+.tick:disabled { cursor: not-allowed; opacity: .5 }
+.name { font: 700 1.05rem/1.25 var(--display); margin: 0; overflow-wrap: anywhere }
+.meta { color: var(--muted); font-size: .86rem; font-variant-numeric: tabular-nums }
+.meta b { color: var(--ink); font-weight: 600 }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px }
+.chip { font-size: .76rem; padding: 2px 8px; border-radius: 999px; background: var(--sunk); color: var(--ink); white-space: nowrap }
+.chip.g { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--ink); font-weight: 600 }
+.chip.w { background: var(--warn-bg); color: var(--warn); font-weight: 600 }
+.contact { display: grid; gap: 3px; font-size: .88rem }
+.role { color: var(--muted); font-size: .8rem }
+.line { display: flex; align-items: center; gap: 6px }
+.line .val { font-family: var(--mono); font-size: .82rem; overflow-wrap: anywhere; user-select: all }
+.copy { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 5px; font-size: .72rem; padding: 2px 7px; cursor: pointer; flex: none }
+.copy:hover { color: var(--ink); border-color: var(--muted) }
+.links { font-size: .88rem; display: flex; flex-wrap: wrap; gap: 2px 10px; align-content: start }
+.links a, .detail a { color: var(--accent); text-decoration: none; font-weight: 500; overflow-wrap: anywhere }
+.links a:hover, .detail a:hover { text-decoration: underline }
+.more-btn { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 8px; width: 34px; height: 34px; cursor: pointer; font-size: 1.1rem }
+.detail { grid-column: 2 / -1; border-top: 1px dashed var(--line); padding-top: 10px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px }
+.detail p { margin: 0 0 8px; max-width: 70ch; white-space: pre-line }
+.detail h3 { font: 700 .9rem/1.2 var(--display); margin: 0 0 6px }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: .88rem; margin: 0 0 12px }
+.kv dt { color: var(--muted) }
+.kv dd { margin: 0; overflow-wrap: anywhere }
+.mini { display: grid; gap: 3px; margin-bottom: 12px }
+.mini div { display: grid; grid-template-columns: 11em minmax(0, 1fr) 3em; gap: 8px; align-items: center; font-size: .82rem }
+.mini i { display: block; height: 8px; background: var(--accent); border-radius: 2px }
+.mini span:last-child { font-family: var(--mono); text-align: right }
+ul.recent { margin: 0 0 12px; padding-left: 18px; font-size: .88rem }
+.status-line { font-size: .82rem; color: var(--accent); margin-top: 4px; font-weight: 600 }
+.load { justify-self: center; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600 }
+.empty { padding: 32px; text-align: center; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 12px }
+footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
+@media (max-width: 860px) {
+  .row { grid-template-columns: 40px minmax(0, 1fr) 36px }
+  .row .contact, .row .links { grid-column: 2 / 3 }
+  .row .more-btn { grid-row: 1; grid-column: 3 }
+  .detail { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) }
+  .filters { position: static }
+  .filters .search { grid-column: 1 / -1 }
+  .gbar { grid-template-columns: 9.5em minmax(0, 1fr) max-content }
+}
+@media (prefers-reduced-motion: no-preference) { .gbar .fill { transition: width .25s } }
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Indie Game Creators</h1>
+      <p class="sub">Steam curators and YouTube channels that cover indie PC games, sorted by genre, for launches in the US, Japan and China. Genres come from what each one actually recommends or plays.</p>
+    </div>
+    <div class="tabs" role="group" aria-label="Market" id="market">
+      <button type="button" data-m="" aria-pressed="true">All markets</button>
+      <button type="button" data-m="US / English" aria-pressed="false">US / English</button>
+      <button type="button" data-m="Japan" aria-pressed="false">Japan</button>
+      <button type="button" data-m="China" aria-pressed="false">China</button>
+    </div>
+  </div>
+  <div class="stats" id="stats" aria-live="polite"></div>
+  <section class="board" aria-label="Creators by genre">
+    <h2><span id="boardTitle">Creators by genre</span><small>Click a genre to list only those creators; click again to clear.</small></h2>
+    <div class="gbars" id="gbars"></div>
+  </section>
+  <section class="filters" aria-label="Filters">
+    <label class="f search">Search<input id="q" type="search" placeholder="Name, game, email, handle…"></label>
+    <label class="f">Platform<select id="platform"><option value="">All platforms</option></select></label>
+    <label class="f">Kind<select id="kind"><option value="">All kinds</option></select></label>
+    <label class="f">Followers<select id="min"><option value="0">Any size</option><option value="1000">1,000+</option><option value="10000">10,000+</option><option value="100000">100,000+</option></select></label>
+    <label class="f">Status<select id="status"><option value="">Any</option><option value="todo">Not contacted</option><option value="done">Contacted</option></select></label>
+    <label class="f">Sort<select id="sort"><option value="score">Best prospects</option><option value="followers">Most followers</option><option value="indie">Most indie-focused</option><option value="active">Recently active</option><option value="name">Name A–Z</option></select></label>
+    <div class="toggles">
+      <label><input type="checkbox" id="hasEmail"> Has email</label>
+      <label><input type="checkbox" id="hasSocial"> Has X or Discord</label>
+      <label><input type="checkbox" id="indie"> Mostly indie (50%+)</label>
+      <label><input type="checkbox" id="active"> Active in last 6 months</label>
+      <label><input type="checkbox" id="hidePub" checked> Hide publisher/developer curators</label>
+    </div>
+  </section>
+  <div class="notice" id="notice" hidden></div>
+  <div class="count" id="count"></div>
+  <div class="list" id="list"><div class="empty">Loading creators…</div></div>
+  <button class="load" id="loadMore" type="button" hidden>Show 50 more</button>
+  <footer>Steam curators can always be reached through Steam Curator Connect (send a key from Steamworks), even without an email. Emails, X, Discord and websites come from each creator's public curator page, channel description or own website. YouTube also has a "business email" button on each channel's About page that needs a signed-in viewer. Ticks and notes are shared with everyone who can open this page.</footer>
+</div>
+
+<script>
+{
+  const $ = (s) => document.querySelector(s);
+  const PAGE = 50, COLL = "creator_outreach";
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeUrl = (u) => (/^https:\/\//i.test(u || "") ? u : (/^http:\/\//i.test(u || "") ? u.replace(/^http:/i, "https:") : ""));
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+  const short = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "k" : String(n));
+  const tickSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const GENRES = ["Roguelike", "Action", "Horror", "Cozy & casual", "Simulation & management", "Strategy", "Survival & crafting", "Puzzle", "Story & adventure", "RPG", "Multiplayer & co-op"];
+  const LINKS = [["x", "X"], ["discord", "Discord"], ["twitch", "Twitch"], ["youtube", "YouTube"], ["bilibili", "Bilibili"], ["nicovideo", "Niconico"], ["weibo", "Weibo"],
+    ["tiktok", "TikTok"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["patreon", "Patreon"], ["linktree", "Link page"], ["website", "Website"]];
+  const SIX_MONTHS = new Date(Date.now() - 182 * 864e5).toISOString().slice(0, 10);
+  let data = [], view = [], shown = PAGE, db = null, user = null, me = null, market = "", genre = "";
+  const marks = new Map(), open = new Set(), queue = new Map(), names = new Map(), noteTimers = new Map();
+  const isDone = (id) => !!marks.get(id)?.contacted;
+
+  function setNotice(t) { const n = $("#notice"); n.textContent = t || ""; n.hidden = !t; }
+  function fillSelect(id, values) { const sel = $(id); for (const [v, l] of values) { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.append(o); } }
+  const copyBtn = (v) => `<button class="copy" data-copy="${esc(v)}" type="button">Copy</button>`;
+  const lineHtml = (v) => (v ? `<span class="line"><span class="val">${esc(v)}</span>${copyBtn(v)}</span>` : "");
+  const counted = (arr) => Object.entries(arr.reduce((m, x) => ((m[x] = (m[x] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
+  const handle = (u) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+
+  function base(f) {  // every filter except genre, so the board counts what the genre click would show
+    if (market && f.market !== market) return false;
+    if ($("#platform").value && f.platform !== $("#platform").value) return false;
+    if ($("#kind").value && f.type !== $("#kind").value) return false;
+    if (f.followers < +$("#min").value) return false;
+    const status = $("#status").value;
+    if (status === "done" && !isDone(f.id)) return false;
+    if (status === "todo" && isDone(f.id)) return false;
+    if ($("#hasEmail").checked && !f.emails.length) return false;
+    if ($("#hasSocial").checked && !(f.links.x || f.links.discord)) return false;
+    if ($("#indie").checked && !((f.indieShare || 0) >= 0.5)) return false;
+    if ($("#active").checked && !((f.lastActive || "") >= SIX_MONTHS)) return false;
+    if ($("#hidePub").checked && f.type === "Publisher / developer") return false;
+    const q = $("#q").value.trim().toLowerCase();
+    return !q || f._text.includes(q);
+  }
+  function apply() {
+    const pool = data.filter(base);
+    board(pool);
+    view = genre ? pool.filter((f) => f.genres.includes(genre)) : pool;
+    const by = { score: (a, b) => b.score - a.score, followers: (a, b) => b.followers - a.followers,
+      indie: (a, b) => (b.indieShare || 0) - (a.indieShare || 0) || b.followers - a.followers,
+      active: (a, b) => (b.lastActive || "").localeCompare(a.lastActive || ""), name: (a, b) => a.name.localeCompare(b.name) }[$("#sort").value];
+    if (genre && $("#sort").value === "score") view.sort((a, b) => (b.genreShares[genre] || 0) * 30 + b.score - ((a.genreShares[genre] || 0) * 30 + a.score));
+    else view.sort(by);
+    shown = PAGE; render();
+  }
+  function board(pool) {
+    const counts = GENRES.map((g) => [g, pool.filter((f) => f.genres.includes(g)).length]);
+    const max = Math.max(1, ...counts.map(([, n]) => n));
+    $("#gbars").innerHTML = counts.map(([g, n]) => `<button class="gbar" type="button" data-g="${esc(g)}" aria-pressed="${g === genre}">
+      <span>${esc(g)}</span><span class="track"><span class="fill" style="width:${(n / max) * 100}%"></span></span><span class="n">${fmt(n)}</span></button>`).join("");
+    $("#boardTitle").textContent = `Creators by genre${market ? " · " + market : ""}`;
+  }
+
+  function rowHtml(f) {
+    const done = isDone(f.id), o = marks.get(f.id) || {}, L = f.links;
+    const chips = [...f.genres.map((g) => `<span class="chip g">${esc(g)}</span>`),
+      f.indieShare != null ? `<span class="chip">${Math.round(f.indieShare * 100)}% indie</span>` : "",
+      f.type === "Publisher / developer" ? `<span class="chip w">Publisher curator</span>` : ""].join("");
+    const meta = [`<b>${short(f.followers)}</b> ${f.platform === "YouTube" ? "subscribers" : "followers"}`, esc(f.platform), esc(f.type), esc(f.market),
+      f.lastActive ? "active " + esc(f.lastActive) : ""].filter(Boolean).join(" · ");
+    const reach = [L.x ? `<span class="role">X</span>${lineHtml("@" + L.x.split("/").pop())}` : "", L.discord ? `<span class="role">Discord</span>${lineHtml(handle(L.discord))}` : ""].join("");
+    let html = `<article class="row${done ? " is-done" : ""}" data-id="${esc(f.id)}">
+      <button class="tick" type="button" aria-pressed="${done}" aria-label="Mark ${esc(f.name)} as contacted" ${db ? "" : "disabled"}>${tickSvg}</button>
+      <div><h2 class="name">${esc(f.name)}</h2><div class="meta">${meta}</div><div class="chips">${chips}</div>
+        ${done ? `<div class="status-line">Contacted${o.at ? " " + esc(new Date(o.at).toLocaleDateString()) : ""}</div>` : ""}</div>
+      <div class="contact">${f.emails.length ? lineHtml(f.emails[0]) + (f.emails.length > 1 ? `<span class="role">+${f.emails.length - 1} more</span>` : "") : `<span class="role">No email found</span>`}
+        ${reach}${f.curatorConnect ? `<span class="role">Reachable via Steam Curator Connect</span>` : ""}</div>
+      <div class="links"><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">${f.platform === "YouTube" ? "Channel" : "Curator page"}</a>
+        ${LINKS.filter(([k]) => safeUrl(L[k]) && !(k === "youtube" && f.platform === "YouTube")).slice(0, 4).map(([k, l]) => `<a href="${esc(safeUrl(L[k]))}" target="_blank" rel="noopener">${l}</a>`).join("")}</div>
+      <button class="more-btn" type="button" aria-expanded="${open.has(f.id)}" aria-label="Details for ${esc(f.name)}">${open.has(f.id) ? "−" : "+"}</button>`;
+    if (open.has(f.id)) html += detailHtml(f, o);
+    return html + "</article>";
+  }
+
+  function detailHtml(f, o) {
+    const by = o.by ? names.get(o.by) || "" : "", L = f.links;
+    const sh = Object.entries(f.genreShares || {}).slice(0, 6);
+    const shMax = Math.max(0.01, ...sh.map(([, v]) => v));
+    return `<div class="detail"><div>
+      <h3>About</h3>${f.description ? `<p>${esc(f.description)}</p>` : `<p class="role">No description.</p>`}
+      <h3>${f.platform === "YouTube" ? "Latest uploads" : "Latest recommendations"}</h3>
+      ${f.recent.length ? `<ul class="recent">${f.recent.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="role">None listed.</p>`}
+      <h3>Outreach note</h3><textarea id="note-${esc(f.id)}" data-note="${esc(f.id)}" rows="3" placeholder="${db ? "Key sent, reply, coverage link…" : "Sign in to add notes"}" ${db ? "" : "disabled"}>${esc(o.note || "")}</textarea>
+      ${o.contacted ? `<div class="status-line">Marked contacted${by ? " by " + esc(by) : ""}${o.at ? " on " + esc(new Date(o.at).toLocaleString()) : ""}</div>` : ""}</div>
+      <div>${sh.length ? `<h3>Genre mix</h3><div class="mini">${sh.map(([g, v]) => `<div><span>${esc(g)}</span><i style="width:${(v / shMax) * 100}%"></i><span>${Math.round(v * 100)}%</span></div>`).join("")}</div>` : ""}
+      <h3>How to reach</h3><dl class="kv">
+        ${f.emails.length ? `<dt>Email</dt><dd>${f.emails.map(lineHtml).join("")}</dd>` : ""}
+        ${f.curatorConnect ? `<dt>Steam</dt><dd>Curator Connect: in Steamworks, search the curator name and send a key</dd>` : ""}
+        ${LINKS.filter(([k]) => safeUrl(L[k])).map(([k, l]) => `<dt>${l}</dt><dd><a href="${esc(safeUrl(L[k]))}" target="_blank" rel="noopener">${esc(handle(L[k]))}</a></dd>`).join("")}
+        <dt>Note</dt><dd>${esc(f.contactNote || "")}</dd>
+      </dl><h3>Numbers</h3><dl class="kv">
+        <dt>${f.platform === "YouTube" ? "Subscribers" : "Followers"}</dt><dd>${fmt(f.followers)}</dd>
+        ${f.avgViews ? `<dt>Avg. views</dt><dd>${fmt(f.avgViews)} on recent uploads</dd>` : ""}
+        <dt>${f.platform === "YouTube" ? "Videos" : "Reviews"}</dt><dd>${fmt(f.reviews)}</dd>
+        <dt>Language</dt><dd>${esc(f.lang)}${f.country ? " · " + esc(f.country) : ""}</dd>
+      </dl></div></div>`;
+  }
+
+  function stats() {
+    const pool = data.filter((f) => !$("#hidePub").checked || f.type !== "Publisher / developer");
+    const by = (m) => fmt(pool.filter((f) => f.market === m).length);
+    const items = [["Creators", fmt(pool.length)], ["With email", fmt(pool.filter((f) => f.emails.length).length)], ["US / English", by("US / English")],
+      ["Japan", by("Japan")], ["China", by("China")], ["Contacted", fmt(pool.filter((f) => isDone(f.id)).length), "lead"]];
+    $("#stats").innerHTML = items.map(([l, v, c]) => `<div class="stat ${c || ""}"><b>${v}</b><span>${l}</span></div>`).join("");
+  }
+  function render() {
+    const slice = view.slice(0, shown);
+    $("#list").innerHTML = slice.length ? slice.map(rowHtml).join("") : '<div class="empty">No creators match these filters. Clear a filter, the genre or the search to see more.</div>';
+    $("#count").textContent = `Showing ${fmt(slice.length)} of ${fmt(view.length)} creators${genre ? " who cover " + genre : ""}`;
+    $("#loadMore").hidden = shown >= view.length;
+    stats(); resolveNames();
+  }
+  function rerenderRow(id) {
+    const el = document.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+    if (!el || (el.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA")) return;
+    const f = data.find((x) => x.id === id);
+    if (f) el.outerHTML = rowHtml(f);
+  }
+  async function resolveNames() {
+    if (!user || !user.profiles) return;
+    const ids = [...new Set(view.slice(0, shown).filter((f) => open.has(f.id)).map((f) => marks.get(f.id)?.by).filter((x) => x && !names.has(x)))];
+    if (!ids.length) return;
+    try {
+      const ps = await user.profiles(ids);
+      ids.forEach((id) => names.set(id, (ps[id] && ps[id].name) || "a teammate"));
+      view.slice(0, shown).filter((f) => open.has(f.id)).forEach((f) => rerenderRow(f.id));
+    } catch (e) { /* names are optional */ }
+  }
+  const docId = (id) => id.replace(/[^A-Za-z0-9_\-.~:@+]/g, "_");
+  function write(id, body) {
+    const prev = queue.get(id) || Promise.resolve();
+    queue.set(id, prev.then(() => db.collection(COLL).doc(docId(id)).set({ ...body, creator: id })).catch((e) => {
+      setNotice(`Couldn't save that change (${e && e.code ? e.code : "error"}). Check you're signed in with edit access, then try again.`);
+    }));
+  }
+  function toggle(id) {
+    if (!db) return;
+    const cur = marks.get(id) || {};
+    const body = { ...cur, contacted: !cur.contacted, at: new Date().toISOString(), by: me || null };
+    marks.set(id, body); rerenderRow(id); stats(); write(id, body);
+  }
+  function saveNote(id, text) {
+    const cur = marks.get(id) || { contacted: false };
+    if ((cur.note || "") === text) return;
+    const body = { ...cur, note: text.slice(0, 2000) };
+    marks.set(id, body); write(id, body);
+  }
+
+  document.addEventListener("click", async (ev) => {
+    const t = ev.target.closest("button");
+    if (!t) return;
+    const row = t.closest(".row");
+    if (t.classList.contains("copy")) {
+      try { await navigator.clipboard.writeText(t.dataset.copy); t.textContent = "Copied"; }
+      catch { const s = window.getSelection(), r = document.createRange(); r.selectNodeContents(t.previousElementSibling); s.removeAllRanges(); s.addRange(r); t.textContent = "Selected"; }
+      setTimeout(() => (t.textContent = "Copy"), 1400);
+    } else if (t.classList.contains("tick") && row) toggle(row.dataset.id);
+    else if (t.classList.contains("more-btn") && row) { const id = row.dataset.id; open.has(id) ? open.delete(id) : open.add(id); rerenderRow(id); resolveNames(); }
+    else if (t.classList.contains("gbar")) { genre = genre === t.dataset.g ? "" : t.dataset.g; apply(); }
+    else if (t.dataset.m !== undefined && t.closest("#market")) {
+      market = t.dataset.m; document.querySelectorAll("#market button").forEach((b) => b.setAttribute("aria-pressed", String(b === t)));
+      try { localStorage.setItem("creators-market", market); } catch {}
+      apply();
+    } else if (t.id === "loadMore") { shown += PAGE; render(); }
+  });
+  document.addEventListener("input", (ev) => {
+    const id = ev.target.dataset && ev.target.dataset.note;
+    if (!id) return;
+    clearTimeout(noteTimers.get(id)); noteTimers.set(id, setTimeout(() => saveNote(id, ev.target.value), 900));
+  });
+  document.addEventListener("focusout", (ev) => {
+    const id = ev.target.dataset && ev.target.dataset.note;
+    if (id) { clearTimeout(noteTimers.get(id)); saveNote(id, ev.target.value); }
+  });
+  { let tm; $("#q").addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(apply, 180); }); }
+  ["#platform", "#kind", "#min", "#status", "#sort", "#hasEmail", "#hasSocial", "#indie", "#active", "#hidePub"].forEach((s) => $(s).addEventListener("change", apply));
+
+  async function connect() {
+    if (!window.claude || !window.claude.use) { setNotice("Open this page on claude.ai to tick creators as contacted."); return; }
+    [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    if (!db) { setNotice("Sign in to claude.ai to tick creators as contacted and add notes."); render(); return; }
+    me = user ? await user.id() : null;
+    const timer = setTimeout(() => setNotice("Contact status can't be reached yet; ticks may be out of date."), 10000);
+    db.collection(COLL).onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) { clearTimeout(timer); if ($("#notice").textContent.startsWith("Contact status")) setNotice(""); }
+      const changed = [];
+      for (const ch of snap.docChanges()) { const d = ch.doc.data() || {}, id = d.creator || ch.doc.id; if (ch.type === "removed") marks.delete(id); else marks.set(id, d); changed.push(id); }
+      if ($("#status").value) apply(); else { changed.forEach(rerenderRow); stats(); }
+    }, (e) => { clearTimeout(timer); setNotice(`Contact status stopped syncing (${e.code}). Reload the page to reconnect.`); });
+    render();
+  }
+
+  fetch("creators.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((rows) => {
+    data = rows.map((f) => ({ ...f, _text: [f.name, f.description, f.market, f.type, ...f.genres, ...f.emails, ...f.recent, ...Object.values(f.links)].join(" ").toLowerCase() }));
+    fillSelect("#platform", counted(data.map((f) => f.platform)).map(([v, n]) => [v, `${v} (${fmt(n)})`]));
+    fillSelect("#kind", counted(data.map((f) => f.type)).map(([v, n]) => [v, `${v} (${fmt(n)})`]));
+    try { const m = localStorage.getItem("creators-market"); if (m !== null && [...document.querySelectorAll("#market button")].some((b) => b.dataset.m === m)) { market = m; document.querySelectorAll("#market button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === m))); } } catch {}
+    apply(); connect();
+  }).catch((e) => { $("#list").innerHTML = `<div class="empty">The creator list didn't load (${esc(e.message)}). Reload the page to try again.</div>`; });
+}
+</script>

@@ -4,7 +4,7 @@ Genres: curators by the Steam tags of the games they recommend; YouTube by keywo
 description and the genre of the searches that found them. Market = US/English, Japan, China (from store list,
 country and script).
 """
-import csv, html, json, math, os, re
+import csv, html, json, math, os, re, time
 from collections import Counter, defaultdict
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
@@ -20,13 +20,13 @@ TAG_GENRE = {
     "Horror": ["Horror", "Psychological Horror", "Survival Horror", "Lovecraftian", "Gore", "Thriller", "Supernatural", "Dark"],
     "Cozy & casual": ["Cozy", "Cute", "Relaxing", "Farming Sim", "Life Sim", "Casual", "Wholesome", "Family Friendly", "Idler", "Clicker"],
     "Simulation & management": ["Simulation", "Management", "City Builder", "Automation", "Base Building", "Colony Sim", "Resource Management",
-                                "Building", "Economy", "Sandbox", "Immersive Sim", "Job Simulator", "Driving"],
+                                "Building", "Economy", "Immersive Sim", "Job Simulator"],
     "Strategy": ["Strategy", "Turn-Based Strategy", "RTS", "4X", "Grand Strategy", "Tower Defense", "Card Game", "Deckbuilding", "Tactical",
                  "Turn-Based Tactics", "Wargame", "Real Time Tactics", "Card Battler", "Auto Battler"],
-    "Survival & crafting": ["Survival", "Crafting", "Open World Survival Craft", "Exploration"],
+    "Survival & crafting": ["Survival", "Crafting", "Open World Survival Craft"],
     "Puzzle": ["Puzzle", "Logic", "Puzzle Platformer", "Hidden Object", "Escape Room", "Sokoban"],
-    "Story & adventure": ["Story Rich", "Adventure", "Visual Novel", "Point & Click", "Walking Simulator", "Mystery", "Interactive Fiction",
-                          "Narrative", "Choices Matter", "Detective", "Choose Your Own Adventure", "Atmospheric"],
+    "Story & adventure": ["Story Rich", "Visual Novel", "Point & Click", "Walking Simulator", "Mystery", "Interactive Fiction",
+                          "Narrative", "Choices Matter", "Detective", "Choose Your Own Adventure"],
     "RPG": ["RPG", "JRPG", "CRPG", "Action RPG", "Party-Based RPG", "Dungeon Crawler", "Turn-Based Combat", "Tactical RPG"],
     "Multiplayer & co-op": ["Co-op", "Online Co-Op", "Local Co-Op", "PvP", "Multiplayer", "Massively Multiplayer", "Party Game"],
 }
@@ -105,9 +105,28 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+def app_genres(a):
+    return {TAG2G[t] for t in a["tags"][:10] if t in TAG2G}
+
+
+def lift_genres(frac, base, n=3):
+    """Genres a curator over-indexes on: share of their picks >= 15% and >= 1.2x the average curator's share."""
+    ranked = sorted(((g, v, v / base.get(g, 1)) for g, v in frac.items()), key=lambda x: -(x[1] * x[2]))
+    picked = [g for g, v, l in ranked if v >= 0.15 and l >= 1.2][:n]
+    return picked or [g for g, v, l in ranked if v >= 0.25][:1]
+
+
 def curators(sites):
     apps = {a["appid"]: a for a in load("apps.jsonl")}
     det = {d["clanID"]: d for d in load("curator_detail.jsonl")}
+    # baseline: average share of picks per genre over curators with >= 10 known picks
+    fr_all = []
+    for c in load("curators.jsonl"):
+        picks = [apps[i] for i in (det.get(c["clanID"], {}).get("apps") or []) if i in apps]
+        if len(picks) >= 10:
+            gc = Counter(g for a in picks for g in app_genres(a))
+            fr_all.append({g: n / len(picks) for g, n in gc.items()})
+    base = {g: sum(f.get(g, 0) for f in fr_all) / max(1, len(fr_all)) for g in GENRES}
     out = []
     for c in load("curators.jsonl"):
         d = det.get(c["clanID"], {})
@@ -116,8 +135,7 @@ def curators(sites):
         for a in (apps.get(i) for i in picks):
             if not a:
                 continue
-            gs = {TAG2G[t] for t in a["tags"][:12] if t in TAG2G}
-            for g in gs:
+            for g in app_genres(a):
                 gc[g] += 1
             indie += "Indie" in a["tags"]
             if any(norm(c["name"])[:6] and norm(c["name"])[:6] in norm(p) for p in a["publishers"] + a["developers"]):
@@ -143,11 +161,11 @@ def curators(sites):
                 else "Curator group")
         if soc.get("youtube") or soc.get("twitch") or soc.get("bilibili"):
             kind = "Creator (curator + channel)" if kind == "Curator group" else kind
-        sh = shares(gc)
+        sh = {g: round(n / known, 3) for g, n in gc.most_common()} if known else {}
         out.append({"id": "steam:" + c["clanID"], "platform": "Steam curator", "name": html.unescape(c["name"]), "url": c["link"],
                     "followers": c["total_followers"], "market": market, "lang": lang, "country": "", "type": kind,
-                    "genres": top_genres(sh), "genreShares": sh, "indieShare": round(indie / known, 2) if known else None,
-                    "reviews": c.get("total_reviews", 0), "lastActive": c.get("last_curation_date") and __import__("datetime").datetime.utcfromtimestamp(c["last_curation_date"]).strftime("%Y-%m-%d"),
+                    "genres": lift_genres(sh, base) if known >= 3 else [], "genreShares": sh, "indieShare": round(indie / known, 2) if known else None,
+                    "reviews": c.get("total_reviews", 0), "lastActive": time.strftime("%Y-%m-%d", time.gmtime(c["last_curation_date"])) if c.get("last_curation_date") else "",
                     "description": desc[:700], "emails": mails[:5], "links": dict(soc, website=site) if site else soc,
                     "recent": [apps[i]["name"] for i in picks[:8] if i in apps], "curatorConnect": True,
                     "contactNote": "Steam Curator Connect (send a key from Steamworks)" + ("; email" if mails else "")})

@@ -182,6 +182,8 @@ def youtube(sites):
     for c in load("yt_channels.jsonl"):
         if c["subs"] < 1000 or c["id"] not in recent:
             continue
+        if c["topics"] and not any("game" in t.lower() for t in c["topics"]):  # YouTube's own topic tags: not a gaming channel
+            continue
         vids = recent[c["id"]]
         titles = " | ".join(v["title"] for v in vids)
         blob = " ".join([c["title"], c["description"], c["keywords"], titles])
@@ -210,7 +212,10 @@ def youtube(sites):
         last = max((v["date"] for v in vids), default="")
         avg_views = int(sum(v["views"] for v in vids) / len(vids)) if vids else 0
         sh = shares(gc)
-        kind = "Streamer" if soc.get("twitch") or re.search(r"\blive\b|stream|配信|直播|実況", titles, re.I) else "YouTuber / reviewer"
+        corp = re.search(r"\b(official|nintendo|playstation|xbox|ubisoft|bethesda|bandai namco|square enix|capcom|sega|devolver|annapurna|"
+                         r"raw fury|team17|thq|paradox|epic games|steam|ign|gamespot)\b", c["title"], re.I)
+        kind = "Publisher / developer" if corp and not re.search(r"\bign\b|gamespot", c["title"], re.I) else "Press / outlet" if corp else \
+            "Streamer" if soc.get("twitch") or re.search(r"\blive\b|stream|配信|直播|実況", titles, re.I) else "YouTuber / reviewer"
         out.append({"id": "yt:" + c["id"], "platform": "YouTube", "name": c["title"], "url": soc["youtube"], "followers": c["subs"],
                     "market": market, "lang": lang, "country": ctry, "type": kind, "genres": top_genres(sh), "genreShares": sh,
                     "indieShare": round(min(1, indie_hits / max(1, len(vids))), 2), "reviews": c["videos"], "lastActive": last,

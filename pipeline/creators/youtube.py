@@ -66,7 +66,7 @@ def api(path, params):
 
 
 def quota(add=0):
-    today = datetime.datetime.utcnow().strftime("%Y-%m-%d")  # quota resets at midnight Pacific; UTC day is close enough with the cap margin
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")  # quota resets at midnight Pacific; UTC day is close enough with the cap margin
     q = json.load(open(QUOTA)) if os.path.exists(QUOTA) else {}
     q[today] = q.get(today, 0) + add
     json.dump(q, open(QUOTA, "w"))

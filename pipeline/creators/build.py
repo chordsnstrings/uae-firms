@@ -1,22 +1,25 @@
 """Merge Steam curators + YouTube channels (+ site contacts) into dashboard_creators/creators.json and data/out/creators.csv.
 
-Genres: curators by the Steam tags of the games they recommend; YouTube by keywords in recent upload titles,
-description and the genre of the searches that found them. Market = US/English, Japan, China (from store list,
-country and script).
+Genres: from the Steam tags of the games a creator covers (curator reviews; YouTube video titles/tags matched to
+Steam game names in English, Japanese and Chinese), falling back to title/description keywords for YouTube.
+A creator "covers" a genre when its share of their games is >= 15% and >= 1.2x the average curator's share.
+Fit = how strongly they cover each of the user's four game types (horror, cozy, 2D platformer, board roguelike).
+Rows for the same person on Steam and YouTube are merged (shared links, X handle, email or exact name).
 """
-import csv, html, json, math, os, re, time
+import csv, html, json, math, os, re, statistics, time
 from collections import Counter, defaultdict
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 D = os.path.join(ROOT, "data", "interim", "creators")
 OUT = os.path.join(ROOT, "dashboard_creators")
 
-GENRES = ["Roguelike", "Action", "Horror", "Cozy & casual", "Simulation & management", "Strategy", "Survival & crafting",
-          "Puzzle", "Story & adventure", "RPG", "Multiplayer & co-op"]
+MY_GAMES = {"Horror": "Horror", "Cozy": "Cozy & casual", "2D platformer": "2D platformer", "Board roguelike": "Board & deck roguelike"}
+GENRES = ["Horror", "Cozy & casual", "2D platformer", "Board & deck roguelike", "Roguelike", "Action", "Simulation & management", "Strategy",
+          "Survival & crafting", "Puzzle", "Story & adventure", "RPG", "Multiplayer & co-op"]
 TAG_GENRE = {
     "Roguelike": ["Roguelike", "Roguelite", "Action Roguelike", "Roguelike Deckbuilder", "Roguevania", "Bullet Heaven", "Traditional Roguelike"],
-    "Action": ["Action", "Shooter", "Platformer", "Souls-like", "Hack and Slash", "Metroidvania", "Fighting", "Bullet Hell", "Beat 'em up",
-               "Shoot 'Em Up", "Precision Platformer", "Character Action Game", "Boomer Shooter", "Twin Stick Shooter", "Arena Shooter"],
+    "Action": ["Action", "Shooter", "Souls-like", "Hack and Slash", "Fighting", "Bullet Hell", "Beat 'em up", "Shoot 'Em Up",
+               "Character Action Game", "Boomer Shooter", "Twin Stick Shooter", "Arena Shooter"],
     "Horror": ["Horror", "Psychological Horror", "Survival Horror", "Lovecraftian", "Gore", "Thriller", "Supernatural", "Dark"],
     "Cozy & casual": ["Cozy", "Cute", "Relaxing", "Farming Sim", "Life Sim", "Casual", "Wholesome", "Family Friendly", "Idler", "Clicker"],
     "Simulation & management": ["Simulation", "Management", "City Builder", "Automation", "Base Building", "Colony Sim", "Resource Management",
@@ -31,11 +34,17 @@ TAG_GENRE = {
     "Multiplayer & co-op": ["Co-op", "Online Co-Op", "Local Co-Op", "PvP", "Multiplayer", "Massively Multiplayer", "Party Game"],
 }
 TAG2G = {t: g for g, ts in TAG_GENRE.items() for t in ts}
-KW_GENRE = {  # YouTube keyword cues (EN / JA / ZH)
-    "Roguelike": r"rogue-?li[kt]e|deck-?build|survivors-?like|bullet heaven|ローグ|肉鸽|肉鴿|roguelike",
-    "Action": r"metroidvania|soulslike|souls-like|platformer|shooter|hack and slash|boss fight|アクション|メトロイド|动作|動作|射击",
+PLATFORMER = {"Platformer", "2D Platformer", "Precision Platformer", "Puzzle Platformer", "Metroidvania"}
+TWO_D = {"2D", "2D Platformer", "Pixel Graphics", "Side Scroller", "Metroidvania", "Precision Platformer", "Hand-drawn"}
+ROGUE = {"Roguelike", "Roguelite", "Roguelike Deckbuilder", "Traditional Roguelike", "Action Roguelike"}
+BOARDY = {"Board Game", "Tabletop", "Dice", "Card Game", "Deckbuilding", "Roguelike Deckbuilder", "Card Battler", "Chess"}
+KW_GENRE = {  # YouTube keyword cues (EN / JA / ZH), used when too few videos match a Steam game
+    "Roguelike": r"rogue-?li[kt]e|survivors-?like|bullet heaven|ローグ|肉鸽|肉鴿",
+    "Action": r"soulslike|souls-like|shooter|hack and slash|boss fight|アクション|动作|動作|射击",
     "Horror": r"horror|scary|creepy|terrifying|ホラー|恐怖|怖い|驚悚|惊悚",
     "Cozy & casual": r"\bcozy|cosy|wholesome|relaxing|farming|life sim|cute game|まったり|癒し|牧場|休闲|治愈|療癒",
+    "2D platformer": r"platformer|metroidvania|side-?scroll|2d action|プラットフォーマー|横スクロール|2Dアクション|メトロイド|平台跳跃|平台跳躍|横版|橫版",
+    "Board & deck roguelike": r"deck-?build|board game|\bdice\b|card game|slay the spire|balatro|ボードゲーム|デッキ構築|カードゲーム|サイコロ|桌游|桌遊|卡牌|骰子",
     "Simulation & management": r"simulat|management|city.?build|colony|factory|automation|tycoon|シミュレーション|経営|街づくり|模拟|模擬|经营|經營",
     "Strategy": r"strategy|tactics|\brts\b|\b4x\b|tower defen[cs]e|grand strategy|ストラテジー|戦略|タワーディフェンス|策略|戰略",
     "Survival & crafting": r"survival|crafting|サバイバル|クラフト|生存|建造",
@@ -52,12 +61,26 @@ SOCIAL = {"youtube": r"(?:youtube\.com/(?:@|channel/|c/|user/)[^\s\"'<>?#,)]+|yo
           "bilibili": r"(?:space\.)?bilibili\.com/[0-9A-Za-z/]+", "tiktok": r"tiktok\.com/@[A-Za-z0-9_.]+", "instagram": r"instagram\.com/[A-Za-z0-9_.]+",
           "facebook": r"facebook\.com/[A-Za-z0-9_.-]+", "nicovideo": r"nicovideo\.jp/user/\d+", "weibo": r"weibo\.com/[A-Za-z0-9_/]+",
           "linktree": r"(?:linktr\.ee|beacons\.ai|lit\.link|bio\.link|campsite\.bio)/[A-Za-z0-9_.-]+", "patreon": r"patreon\.com/[A-Za-z0-9_]+"}
+X_NOT_HANDLE = {"intent", "share", "home", "search", "i", "hashtag", "steam", "youtube", "twitch", "login", "signup"}
 NOT_SITE = re.compile(r"youtube|youtu\.be|twitch|twitter|x\.com|instagram|tiktok|facebook|discord|patreon|amzn|amazon|bit\.ly|steampowered|"
                       r"steamcommunity|reddit|bilibili|nicovideo|ko-fi|streamlabs|streamelements|spotify|apple\.com|google|gofundme|"
                       r"throne|merch|teespring|spreadshirt|fourthwall|humblebundle|g2a|instant-gaming|nordvpn|gamesplanet|fanatical|epicgames|"
                       r"linktr\.ee|beacons\.ai|lit\.link|bio\.link|campsite\.bio|t\.co/|goo\.gl|forms\.gle", re.I)
 URL = re.compile(r"https?://[^\s\"'<>)\]]+")
 EN_COUNTRIES = {"US", "GB", "CA", "AU", "NZ", "IE"}
+# single words too common in video titles to count as a game name on their own (multi-word names are fine)
+COMMON = set("""new game games play played playing review reviews part episode live update best top indie horror demo free steam gameplay walkthrough
+ending boss final first last home inside journey limbo control prey escape survive survivor survivors hello world alone together friends night
+day dark light dead alive death life love war space ocean island house school hospital forest city town village farm road train car zombie zombies
+monster monsters ghost ghosts witch dungeon dungeons castle tower shadow shadows dream dreams echo echoes rain storm fire ice stone gold blood soul
+souls hell heaven paradise eden origin origins legacy legend legends rise fall return reborn rebirth awakening exodus genesis odyssey quest hero
+heroes king kings queen knight knights warrior warriors hunter hunters rogue roguelike roguelite cozy puzzle platformer simulator tycoon manager
+builder craft crafting factory colony kingdom empire empires civilization frontier outpost haven refuge sanctuary silence silent quiet still stay
+run jump fly drive fish fishing cook cooking chef cafe shop store market merchant trader pirate pirates ninja samurai robot robots alien aliens
+planet planets star stars galaxy universe void abyss depths below beyond above under over trailer gaming gamer shorts short reaction challenge
+minutes hours days years secret secrets mystery stream streams news tips guide build builds tier list early access release launch
+action adventure survival sandbox simulation strategy rpg platform visual novel online offline remix pulse change status insane remedy
+purgatory downfall standard procedures fantasy final deadlock anime music collection edition remastered definitive deluxe chapter season""".split())
 
 
 def script(text):
@@ -73,27 +96,24 @@ def script(text):
 def socials(text):
     out = {}
     for k, rx in SOCIAL.items():
-        m = re.search(rx, text, re.I)
-        if m:
+        for m in re.finditer(rx, text, re.I):
+            if k == "x" and m.group(0).split("/")[-1].lower() in X_NOT_HANDLE:
+                continue
             out[k] = "https://" + re.sub(r"^https?://(www\.)?", "", m.group(0))
+            break
     return out
 
 
+def websites_in(text):
+    return list(dict.fromkeys(u.rstrip(".,") for u in URL.findall(text or "") if not NOT_SITE.search(u)))
+
+
 def website_in(text):
-    return next((u.rstrip(".,") for u in URL.findall(text or "") if not NOT_SITE.search(u)), "")
+    return (websites_in(text) or [""])[0]
 
 
 def emails_in(text):
     return list(dict.fromkeys(e.rstrip(".") for e in EMAIL.findall(text or "") if not JUNK.search(e)))
-
-
-def shares(counter):
-    tot = sum(counter.values())
-    return {g: round(n / tot, 3) for g, n in counter.most_common() if n} if tot else {}
-
-
-def top_genres(sh, n=3, floor=0.12):
-    return [g for g, v in sorted(sh.items(), key=lambda x: -x[1]) if v >= floor][:n]
 
 
 def load(name):
@@ -105,42 +125,119 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
-def app_genres(a):
-    return {TAG2G[t] for t in a["tags"][:10] if t in TAG2G}
+def tag_genres(tags):
+    """Genre buckets for one game from its Steam tag names (most-voted first)."""
+    top = tags[:12]
+    gs = {TAG2G[t] for t in top[:10] if t in TAG2G}
+    st = set(top)
+    if st & PLATFORMER and st & TWO_D:
+        gs.add("2D platformer")
+    if st & ROGUE and st & BOARDY:
+        gs.add("Board & deck roguelike")
+    return gs
+
+
+def genre_profile(games):
+    """games: list of tag-name lists. Returns fraction of games per genre."""
+    if not games:
+        return {}
+    gc = Counter(g for t in games for g in tag_genres(t))
+    return {g: round(n / len(games), 3) for g, n in gc.most_common()}
 
 
 def lift_genres(frac, base, n=3):
-    """Genres a curator over-indexes on: share of their picks >= 15% and >= 1.2x the average curator's share."""
-    ranked = sorted(((g, v, v / base.get(g, 1)) for g, v in frac.items()), key=lambda x: -(x[1] * x[2]))
+    ranked = sorted(((g, v, v / max(base.get(g, 0.01), 0.01)) for g, v in frac.items()), key=lambda x: -(x[1] * x[2]))
     picked = [g for g, v, l in ranked if v >= 0.15 and l >= 1.2][:n]
     return picked or [g for g, v, l in ranked if v >= 0.25][:1]
 
 
-def curators(sites):
+def fit_scores(frac, base, keyword=False, n=10):
+    """0-100 per user game: 100 = that genre is >= 30% of their games and >= 3x the average curator's share
+    (keyword profiles: 40% of genre cues). Fewer than 10 games scales the score down."""
+    out, shrink = {}, min(1, n / 10)
+    for label, g in MY_GAMES.items():
+        v = frac.get(g, 0)
+        out[label] = min(100, round(100 * v / 0.4 * shrink)) if keyword else min(100, round(100 * v / max(3 * base.get(g, 0.05), 0.30) * shrink))
+    return out
+
+
+# ---------- game-name matching for YouTube titles ----------
+def name_index():
+    idx = {}
     apps = {a["appid"]: a for a in load("apps.jsonl")}
+    loc = {r["appid"]: r for r in load("app_names.jsonl")}
+
+    def key(s):
+        s = html.unescape(s).lower()
+        s = re.sub(r"[™®©《》「」『』【】]", " ", s)
+        return re.sub(r"\s+", " ", re.sub(r"[^\w぀-ヿ一-鿿]+", " ", s)).strip()
+
+    for aid, a in apps.items():
+        names = [a["name"]] + [loc.get(aid, {}).get(k) for k in ("ja", "zh", "zht")]
+        for n in filter(None, names):
+            pre = re.split(r"\s*[:\-–—]\s+", n)[0]
+            for variant in {n, pre if len([w for w in key(pre).split() if w not in COMMON]) >= 2 else n}:
+                k = key(variant)
+                cjk = len(re.findall(r"[぀-ヿ一-鿿]", k))
+                words = k.split()
+                ok = (cjk >= 3) or (len(words) >= 2 and len(k) >= 6) or (len(words) == 1 and len(k) >= 5 and k not in COMMON)
+                if ok and not all(w in COMMON or w in ("the", "a", "of", "and") for w in words):
+                    idx.setdefault(k, (aid, len(words) == 1 and not cjk))
+    return idx, apps, key
+
+
+def match_games(videos, idx, key):
+    """Steam app ids mentioned in each video's title or tags (n-gram lookup; CJK by bracketed/split segments)."""
+    found = []
+    for v in videos:
+        hits = set()
+        for t in v.get("tags", []):  # a whole video tag equal to a game name is strong evidence, even for one-word names
+            k = key(t)
+            if k in idx:
+                hits.add(idx[k][0])
+        title = v["title"]
+        bracketed = re.findall(r"[【「『\[《]([^】」』\]》]{2,40})[】」』\]》]", title)
+        for seg in bracketed + re.split(r"[|｜/／:：\-–—!！?？#＃()（）【】「」『』\[\]]+", title):
+            k = key(seg)
+            if k in idx and (not idx[k][1] or seg in bracketed):
+                hits.add(idx[k][0])
+            w = k.split()
+            for n in range(min(6, len(w)), 1, -1):  # 2+ word names anywhere in the title
+                for i in range(len(w) - n + 1):
+                    g = " ".join(w[i:i + n])
+                    if g in idx:
+                        hits.add(idx[g][0])
+        found.append(hits)
+    return found
+
+
+# ---------- sources ----------
+def curators(sites, base_out):
+    apps = {a["appid"]: a for a in load("apps.jsonl")}
+    tagname = {int(k): v for k, v in json.load(open(os.path.join(D, "tags.json"))).items()} if os.path.exists(os.path.join(D, "tags.json")) else {}
     det = {d["clanID"]: d for d in load("curator_detail.jsonl")}
-    # baseline: average share of picks per genre over curators with >= 10 known picks
-    fr_all = []
+    hist = {h["clanID"]: h["reviews"] for h in load("curator_history.jsonl")}
+    games_of = {}
     for c in load("curators.jsonl"):
-        picks = [apps[i] for i in (det.get(c["clanID"], {}).get("apps") or []) if i in apps]
-        if len(picks) >= 10:
-            gc = Counter(g for a in picks for g in app_genres(a))
-            fr_all.append({g: n / len(picks) for g, n in gc.items()})
-    base = {g: sum(f.get(g, 0) for f in fr_all) / max(1, len(fr_all)) for g in GENRES}
+        cid = c["clanID"]
+        if hist.get(cid):
+            games_of[cid] = [[tagname.get(t, "") for t in r["tags"]] for r in hist[cid]]
+        else:
+            picks = det.get(cid, {}).get("apps") or [r["appid"] for r in c.get("m_rgAppRecommendations", [])]
+            games_of[cid] = [apps[i]["tags"] for i in picks if i in apps]
+    profs = [genre_profile(g) for g in games_of.values() if len(g) >= 10]
+    base = {g: sum(p.get(g, 0) for p in profs) / max(1, len(profs)) for g in GENRES}
+    base_out.update(base)
+    today = time.strftime("%Y-%m-%d")
+    year_ago = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 365 * 86400))
     out = []
     for c in load("curators.jsonl"):
-        d = det.get(c["clanID"], {})
-        picks = d.get("apps") or [r["appid"] for r in c.get("m_rgAppRecommendations", [])]
-        gc, indie, own = Counter(), 0, 0
-        for a in (apps.get(i) for i in picks):
-            if not a:
-                continue
-            for g in app_genres(a):
-                gc[g] += 1
-            indie += "Indie" in a["tags"]
-            if any(norm(c["name"])[:6] and norm(c["name"])[:6] in norm(p) for p in a["publishers"] + a["developers"]):
-                own += 1
-        known = sum(1 for i in picks if i in apps)
+        cid, d, rv = c["clanID"], det.get(c["clanID"], {}), hist.get(c["clanID"], [])
+        games = games_of[cid]
+        picks = [r["app"] for r in rv] or d.get("apps") or [r["appid"] for r in c.get("m_rgAppRecommendations", [])]
+        indie = sum("Indie" in t for t in games)
+        own = sum(1 for i in picks[:50] if i in apps and norm(c["name"])[:6] and any(norm(c["name"])[:6] in norm(p) for p in apps[i]["publishers"] + apps[i]["developers"]))
+        known_pub = sum(1 for i in picks[:50] if i in apps)
         desc = html.unescape(c.get("curator_description") or "")
         lists = c.get("lists", ["english"])
         sc = script(c["name"] + " " + desc)
@@ -149,96 +246,222 @@ def curators(sites):
         lang = {"China": "zh-Hant" if "tchinese" in lists and "schinese" not in lists else "zh", "Japan": "ja", "US / English": "en"}.get(market, sc)
         link_text = " ".join(l["href"] + " " + l["text"] for l in d.get("links", []))
         soc = socials(desc + " " + link_text)
-        site = next((l["href"] for l in d.get("links", []) if l["href"].startswith("http") and not re.search(
-            r"steampowered|steamcommunity|youtube|youtu\.be|twitch|twitter|x\.com|discord|facebook|bilibili|instagram|tiktok|reddit", l["href"])), "")
+        site = next((l["href"] for l in d.get("links", []) if l["href"].startswith("http") and not NOT_SITE.search(l["href"])), "")
         mails = emails_in(desc + " " + link_text)
         s = sites.get(site, {})
         mails += [e for e in s.get("emails", []) if e not in mails]
         for k, v in s.get("social", {}).items():
             soc.setdefault(k, v)
-        kind = ("Publisher / developer" if known >= 4 and own / known >= 0.5 else
+        kind = ("Publisher / developer" if known_pub >= 4 and own / known_pub >= 0.5 else
                 "Press / outlet" if site and re.search(r"news|magazine|\.net$|gamer|press|4gamer|famitsu|spark|kotaku|ign|gamespot|polygon|eurogamer", site + " " + c["name"], re.I) and c["total_followers"] >= 5000
                 else "Curator group")
-        if soc.get("youtube") or soc.get("twitch") or soc.get("bilibili"):
-            kind = "Creator (curator + channel)" if kind == "Curator group" else kind
-        sh = {g: round(n / known, 3) for g, n in gc.most_common()} if known else {}
-        out.append({"id": "steam:" + c["clanID"], "platform": "Steam curator", "name": html.unescape(c["name"]), "url": c["link"],
+        frac = genre_profile(games)
+        habits = {}
+        if rv:
+            yr = [r for r in rv if r["date"] >= year_ago]
+            habits = {"reviewsPerMonth": round(len(yr) / 12, 1) if len(rv) < 200 or (rv[-1]["date"] or today) <= year_ago else
+                      round(len(rv) / max(1, (time.mktime(time.strptime(today, "%Y-%m-%d")) - time.mktime(time.strptime(rv[-1]["date"] or today, "%Y-%m-%d"))) / (30.4 * 86400)), 1),
+                      "freeShare": round(sum(r["free"] for r in rv) / len(rv), 2),
+                      "recommendRate": round(sum(r["state"] == "recommended" for r in rv) / len(rv), 2),
+                      "earlyAccessShare": round(sum("Early Access" in t for t in games) / len(games), 2) if games else 0,
+                      "reviewsChecked": len(rv), "lastReview": max((r["date"] for r in rv), default="")}
+        last = habits.get("lastReview") or (time.strftime("%Y-%m-%d", time.gmtime(c["last_curation_date"])) if c.get("last_curation_date") else "")
+        names = [apps[i]["name"] for i in picks if i in apps]
+        out.append({"id": "steam:" + cid, "platform": "Steam curator", "name": html.unescape(c["name"]), "url": c["link"],
                     "followers": c["total_followers"], "market": market, "lang": lang, "country": "", "type": kind,
-                    "genres": lift_genres(sh, base) if known >= 3 else [], "genreShares": sh, "indieShare": round(indie / known, 2) if known else None,
-                    "reviews": c.get("total_reviews", 0), "lastActive": time.strftime("%Y-%m-%d", time.gmtime(c["last_curation_date"])) if c.get("last_curation_date") else "",
+                    "genres": lift_genres(frac, base) if len(games) >= 3 else [], "genreShares": frac,
+                    "fit": fit_scores(frac, base, n=len(games)) if len(games) >= 3 else {}, "indieShare": round(indie / len(games), 2) if games else None,
+                    "reviews": c.get("total_reviews", 0), "lastActive": last, "habits": habits,
+                    "sampleReviews": [{"game": apps[r["app"]]["name"] if r["app"] in apps else "", "text": r["text"]} for r in rv[:3] if r["text"]],
                     "description": desc[:700], "emails": mails[:5], "links": dict(soc, website=site) if site else soc,
-                    "recent": [apps[i]["name"] for i in picks[:8] if i in apps], "curatorConnect": True,
+                    "recent": list(dict.fromkeys(names))[:10], "curatorConnect": True,
                     "contactNote": "Steam Curator Connect (send a key from Steamworks)" + ("; email" if mails else "")})
     return out
 
 
-def youtube(sites):
+def youtube(sites, base):
     hits = defaultdict(Counter)
     for s in load("yt_search.jsonl"):
         for h in s["hits"]:
             hits[h["channelId"]][s["genre"]] += 1
     recent = {r["id"]: r["videos"] for r in load("yt_recent.jsonl")}
+    vstats = {r["id"]: r["videos"] for r in load("yt_videos.jsonl")}
+    idx, apps, key = name_index()
     out = []
     for c in load("yt_channels.jsonl"):
-        if c["subs"] < 1000 or c["id"] not in recent:
+        if c["subs"] < 1000 or (c["id"] not in recent and c["id"] not in vstats):
             continue
         if c["topics"] and not any("game" in t.lower() for t in c["topics"]):  # YouTube's own topic tags: not a gaming channel
             continue
-        vids = recent[c["id"]]
+        vids = vstats.get(c["id"]) or recent.get(c["id"], [])
         titles = " | ".join(v["title"] for v in vids)
-        blob = " ".join([c["title"], c["description"], c["keywords"], titles])
-        gc = Counter()
-        for g, rx in KW_GENRE.items():
-            gc[g] += len(re.findall(rx, titles, re.I)) * 2 + len(re.findall(rx, c["description"] + " " + c["keywords"], re.I))
-        for g, n in hits[c["id"]].items():
-            if g in KW_GENRE:
-                gc[g] += 2 * n
-        indie_hits = len(re.findall(INDIE_KW, blob, re.I)) + 2 * hits[c["id"]]["Indie general"]
+        # games covered: Steam names in titles/tags
+        per_video = match_games(vids, idx, key)
+        game_ids = list(dict.fromkeys(a for h in per_video for a in sorted(h)))
+        matched = [apps[a]["tags"] for a in game_ids if a in apps]
+        if len(matched) >= 4:
+            frac, from_games = genre_profile(matched), True
+            indie_share = round(sum("Indie" in t for t in matched) / len(matched), 2)
+        else:
+            gc = Counter()
+            for g, rx in KW_GENRE.items():
+                gc[g] += len(re.findall(rx, titles, re.I)) * 2 + len(re.findall(rx, c["description"] + " " + c["keywords"], re.I))
+            for g, n in hits[c["id"]].items():
+                if g in KW_GENRE:
+                    gc[g] += 2 * n
+            tot = sum(gc.values())
+            frac, from_games = ({g: round(n / tot, 3) for g, n in gc.most_common() if n} if tot else {}), False
+            blob = " ".join([c["title"], c["description"], c["keywords"], titles])
+            indie_share = round(min(1, (len(re.findall(INDIE_KW, blob, re.I)) + 2 * hits[c["id"]]["Indie general"]) / max(1, len(vids))), 2)
         sc = script(c["title"] + " " + c["description"] + " " + titles)
         ctry = c["country"]
         market = ("Japan" if ctry == "JP" or sc == "ja" else "China" if ctry in ("CN", "TW", "HK", "MO") or sc == "zh"
                   else "US / English" if ctry in EN_COUNTRIES or (sc == "latin" and not ctry) else "Other")
         lang = {"Japan": "ja", "China": "zh", "US / English": "en"}.get(market, c["lang"] or sc)
         soc = socials(c["description"])
-        if website_in(c["description"]):
-            soc["website"] = website_in(c["description"])
+        sites_here = websites_in(c["description"])[:3]
+        if sites_here:
+            soc["website"] = sites_here[0]
         soc["youtube"] = "https://youtube.com/" + (c["handle"] if c["handle"].startswith("@") else "channel/" + c["id"])
         mails = emails_in(c["description"])
-        for u in [soc.get("linktree"), soc.get("website")]:
+        for u in [soc.get("linktree")] + sites_here:
             s = sites.get(u or "", {})
             mails += [e for e in s.get("emails", []) if e not in mails]
             for k, v in s.get("social", {}).items():
                 soc.setdefault(k, v)
+        stats = {}
+        if c["id"] in vstats and vids:
+            longs = [v for v in vids if not v.get("live") and v["dur"] > 180]
+            pool = longs or vids
+            views = [v["views"] for v in pool]
+            eng = [(v["likes"] + v["comments"]) / v["views"] for v in pool if v["views"] >= 100]
+            dates = sorted(v["date"] for v in vids if v["date"])
+            span = max(7, (time.mktime(time.strptime(dates[-1], "%Y-%m-%d")) - time.mktime(time.strptime(dates[0], "%Y-%m-%d"))) / 86400) if dates else 30
+            stats = {"medianViews": int(statistics.median(views)) if views else 0, "engagement": round(statistics.median(eng), 4) if eng else None,
+                     "uploadsPerMonth": round(len(dates) / (span / 30.4), 1), "shortsShare": round(sum(0 < v["dur"] <= 180 for v in vids) / len(vids), 2),
+                     "liveShare": round(sum(bool(v.get("live")) or v["dur"] > 3 * 3600 for v in vids) / len(vids), 2),
+                     "paidShare": round(sum(v.get("paid", False) for v in vids) / len(vids), 2), "videosChecked": len(vids)}
         last = max((v["date"] for v in vids), default="")
-        avg_views = int(sum(v["views"] for v in vids) / len(vids)) if vids else 0
-        sh = shares(gc)
         corp = re.search(r"\b(official|nintendo|playstation|xbox|ubisoft|bethesda|bandai namco|square enix|capcom|sega|devolver|annapurna|"
                          r"raw fury|team17|thq|paradox|epic games|steam|ign|gamespot)\b", c["title"], re.I)
-        kind = "Publisher / developer" if corp and not re.search(r"\bign\b|gamespot", c["title"], re.I) else "Press / outlet" if corp else \
-            "Streamer" if soc.get("twitch") or re.search(r"\blive\b|stream|配信|直播|実況", titles, re.I) else "YouTuber / reviewer"
+        streamy = soc.get("twitch") or stats.get("liveShare", 0) >= 0.2 or re.search(r"\blive\b|stream|配信|直播", titles, re.I)
+        kind = ("Publisher / developer" if corp and not re.search(r"\bign\b|gamespot", c["title"], re.I) else "Press / outlet" if corp
+                else "Streamer" if streamy else "YouTuber / reviewer")
         out.append({"id": "yt:" + c["id"], "platform": "YouTube", "name": c["title"], "url": soc["youtube"], "followers": c["subs"],
-                    "market": market, "lang": lang, "country": ctry, "type": kind, "genres": top_genres(sh), "genreShares": sh,
-                    "indieShare": round(min(1, indie_hits / max(1, len(vids))), 2), "reviews": c["videos"], "lastActive": last,
-                    "avgViews": avg_views, "description": c["description"][:700], "emails": mails[:5], "links": soc,
-                    "recent": [v["title"] for v in vids[:8]], "curatorConnect": False,
-                    "contactNote": "email in channel description" if mails else "YouTube About page has a 'business email' button (sign-in + captcha)"})
+                    "market": market, "lang": lang, "country": ctry, "type": kind,
+                    "genres": (lift_genres(frac, base) if from_games else [g for g, v in sorted(frac.items(), key=lambda x: -x[1]) if v >= 0.12][:3]),
+                    "genreShares": frac, "genresFrom": "games covered" if from_games else "keywords", "fit": fit_scores(frac, base, keyword=not from_games, n=len(matched) if from_games else 10),
+                    "indieShare": indie_share, "reviews": c["videos"], "lastActive": last, "stats": stats,
+                    "avgViews": stats.get("medianViews") or (int(sum(v.get("views", 0) for v in vids) / len(vids)) if vids else 0),
+                    "description": c["description"][:700], "emails": mails[:5], "links": soc,
+                    "recent": [v["title"] for v in vids[:8]], "gamesCovered": [apps[a]["name"] for a in game_ids[:12] if a in apps],
+                    "curatorConnect": False,
+                    "contactNote": "email in channel description or website" if mails else "YouTube About page has a 'business email' button (sign-in + captcha)"})
+    return out
+
+
+# ---------- one row per person ----------
+def merge(rows):
+    parent = list(range(len(rows)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+
+    def union(i, j):
+        a, b = find(i), find(j)
+        if a != b:
+            parent[b] = a
+
+    by_key = defaultdict(list)
+    for i, r in enumerate(rows):
+        L = r["links"]
+        if r["platform"] == "YouTube":
+            by_key["yt:" + r["id"][3:]].append(i)
+            by_key["yth:" + r["url"].rsplit("/", 1)[-1].lower()].append(i)
+        elif L.get("youtube"):
+            tail = L["youtube"].rstrip("/").rsplit("/", 1)[-1]
+            by_key[("yt:" if tail.startswith("UC") else "yth:") + (tail if tail.startswith("UC") else tail.lower())].append(i)
+        n_name = norm(r["name"])
+        like = lambda h: len(norm(h)) >= 4 and (norm(h) in n_name or (len(n_name) >= 4 and n_name in norm(h)))
+        if L.get("x") and like(L["x"].rsplit("/", 1)[-1]):
+            by_key["x:" + L["x"].rsplit("/", 1)[-1].lower()].append(i)
+        for e in r["emails"]:
+            if like(e.split("@")[0]):
+                by_key["e:" + e.lower()].append(i)
+        n = norm(r["name"])
+        if len(n) >= 6:
+            by_key["n:" + n].append(i)
+        m = re.search(r"store\.steampowered\.com/curator/(\d+)", r.get("description", ""))
+        if m and r["platform"] == "YouTube":
+            by_key["steam:" + m.group(1)].append(i)
+        if r["platform"] == "Steam curator":
+            by_key["steam:" + r["id"][6:]].append(i)
+    for k, ids in by_key.items():
+        if k.startswith("n:") and len({rows[i]["platform"] for i in ids}) < 2:
+            continue  # exact-name links only across platforms
+        if len(ids) > 4:
+            continue  # shared agency email/handle: not one person
+        for j in ids[1:]:
+            union(ids[0], j)
+    groups = defaultdict(list)
+    for i in range(len(rows)):
+        groups[find(i)].append(rows[i])
+    out = []
+    for g in groups.values():
+        if len(g) == 1:
+            r = g[0]
+            r["profiles"] = [{"platform": r["platform"], "name": r["name"], "url": r["url"], "followers": r["followers"]}]
+            out.append(r); continue
+        g.sort(key=lambda r: (r["platform"] != "YouTube", -r["followers"]))
+        p = dict(g[0])
+        p["profiles"] = [{"platform": r["platform"], "name": r["name"], "url": r["url"], "followers": r["followers"]} for r in g]
+        p["platform"] = " + ".join(sorted({r["platform"] for r in g}, key=lambda x: x != "YouTube"))
+        p["emails"] = list(dict.fromkeys(e for r in g for e in r["emails"]))[:6]
+        p["links"] = {k: v for r in reversed(g) for k, v in r["links"].items()}
+        p["curatorConnect"] = any(r.get("curatorConnect") for r in g)
+        p["mergedIds"] = [r["id"] for r in g]
+        cur = next((r for r in g if r["platform"] == "Steam curator"), None)
+        if cur:
+            p["habits"] = cur.get("habits", {})
+            p["sampleReviews"] = cur.get("sampleReviews", [])
+            p["curatorFollowers"] = cur["followers"]
+            if not p.get("genres"):
+                p["genres"], p["genreShares"], p["fit"] = cur["genres"], cur["genreShares"], cur["fit"]
+            p["fit"] = {k: max(v, cur.get("fit", {}).get(k, 0)) for k, v in (p.get("fit") or {}).items()} or cur.get("fit", {})
+        p["followers"] = max(r["followers"] for r in g)
+        p["lastActive"] = max(r["lastActive"] or "" for r in g)
+        if p["type"] in ("YouTuber / reviewer", "Streamer", "Curator group") and cur:
+            p["type"] = p["type"] + " + curator" if p["type"] != "Curator group" else p["type"]
+        out.append(p)
     return out
 
 
 def score(r):
     reach = math.log10(max(r["followers"], 1)) * 10                       # 1k -> 30, 100k -> 50, 1M -> 60
-    indie = (r["indieShare"] or 0) * 25
+    indie = (r["indieShare"] or 0) * 20
     contact = 15 if r["emails"] else 6 if (r["links"].get("x") or r["links"].get("discord") or r.get("curatorConnect")) else 0
     market = 10 if r["market"] in ("US / English", "Japan", "China") else 0
     active = 10 if (r["lastActive"] or "") >= "2026-06-01" else 4 if (r["lastActive"] or "") >= "2025-12-01" else -10
     kind = -40 if r["type"] == "Publisher / developer" else 0
     sweet = 6 if 5_000 <= r["followers"] <= 500_000 else 0                # big enough to matter, small enough to answer
-    return round(reach + indie + contact + market + active + kind + sweet, 1)
+    fit = max((r.get("fit") or {}).values(), default=0) * 0.2               # up to +20 for covering one of the user's genres
+    keys = 4 if (r.get("habits") or {}).get("freeShare", 0) >= 0.3 else 0  # curator often reviews keys they were sent
+    return round(reach + indie + contact + market + active + kind + sweet + fit + keys, 1)
 
 
-def main():
+def main(write=True):
     sites = {s["url"]: s for s in load("sites.jsonl")}
-    rows = curators(sites) + youtube(sites)
+    mx = json.load(open(os.path.join(D, "mx.json"))) if os.path.exists(os.path.join(D, "mx.json")) else {}
+    base = {}
+    rows = curators(sites, base)
+    rows += youtube(sites, base)
+    for r in rows:
+        r["emails"] = [e for e in r["emails"] if mx.get(e.split("@")[1].lower(), True)]
+    rows = merge(rows)
+    if not write:
+        return rows
     bad = re.compile(r"[�\x00-\x08\x0b\x0c\x0e-\x1f]")
     for r in rows:
         r["score"] = score(r)
@@ -249,17 +472,23 @@ def main():
     os.makedirs(os.path.join(ROOT, "data", "out"), exist_ok=True)
     with open(os.path.join(ROOT, "data", "out", "creators.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["name", "platform", "type", "market", "lang", "followers", "genres", "indie_share", "emails", "x", "twitch", "youtube", "discord", "website", "url", "last_active", "score"])
+        w.writerow(["name", "platform", "type", "market", "lang", "followers", "genres", "fit_horror", "fit_cozy", "fit_2d_platformer",
+                    "fit_board_roguelike", "indie_share", "median_views", "engagement", "uploads_per_month", "takes_keys_share", "emails", "x",
+                    "twitch", "youtube", "discord", "website", "url", "last_active", "score"])
         for r in rows:
-            L = r["links"]
-            w.writerow([r["name"], r["platform"], r["type"], r["market"], r["lang"], r["followers"], "; ".join(r["genres"]), r["indieShare"],
+            L, F, S, H = r["links"], r.get("fit") or {}, r.get("stats") or {}, r.get("habits") or {}
+            w.writerow([r["name"], r["platform"], r["type"], r["market"], r["lang"], r["followers"], "; ".join(r["genres"]),
+                        F.get("Horror", ""), F.get("Cozy", ""), F.get("2D platformer", ""), F.get("Board roguelike", ""), r["indieShare"],
+                        S.get("medianViews", ""), S.get("engagement", ""), S.get("uploadsPerMonth", "") or H.get("reviewsPerMonth", ""), H.get("freeShare", ""),
                         "; ".join(r["emails"]), L.get("x", ""), L.get("twitch", ""), L.get("youtube", ""), L.get("discord", ""), L.get("website", ""),
                         r["url"], r["lastActive"], r["score"]])
-    c = Counter((r["platform"], r["market"]) for r in rows)
     print(f"{len(rows):,} creators | email {sum(bool(r['emails']) for r in rows):,} | X {sum('x' in r['links'] for r in rows):,} | "
-          f"discord {sum('discord' in r['links'] for r in rows):,} | publishers flagged {sum(r['type'] == 'Publisher / developer' for r in rows)}")
-    print(dict(c))
+          f"discord {sum('discord' in r['links'] for r in rows):,} | merged people {sum(len(r['profiles']) > 1 for r in rows)} | "
+          f"publishers flagged {sum(r['type'] == 'Publisher / developer' for r in rows)}")
+    print(dict(Counter((r["platform"], r["market"]) for r in rows)))
     print("by genre:", Counter(g for r in rows for g in r["genres"]).most_common())
+    print("strong fit (>=60):", {k: sum((r.get("fit") or {}).get(k, 0) >= 60 for r in rows) for k in MY_GAMES})
+    return rows
 
 
 if __name__ == "__main__":

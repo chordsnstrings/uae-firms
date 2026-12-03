@@ -9,12 +9,13 @@ search.list = 100 units, channels.list = 1 unit per 50 channels. Recent uploads 
 """
 import datetime, html, json, os, re, subprocess, sys, time, urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from zoneinfo import ZoneInfo
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 D = os.path.join(ROOT, "data", "interim", "creators")
-SEARCH, CHANNELS, RECENT, QUOTA = (os.path.join(D, f) for f in ("yt_search.jsonl", "yt_channels.jsonl", "yt_recent.jsonl", "yt_quota.json"))
+SEARCH, CHANNELS, RECENT, QUOTA, VIDEOS = (os.path.join(D, f) for f in ("yt_search.jsonl", "yt_channels.jsonl", "yt_recent.jsonl", "yt_quota.json", "yt_videos.jsonl"))
 KEY = os.environ.get("YOUTUBE_API_KEY") or os.environ.get("GOOGLE_PLACES_API_KEY", "")
-DAILY_CAP = 9500
+DAILY_CAP = 9900
 SINCE = "2025-06-01T00:00:00Z"
 MIN_SUBS = 1000
 
@@ -66,7 +67,7 @@ def api(path, params):
 
 
 def quota(add=0):
-    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")  # quota resets at midnight Pacific; UTC day is close enough with the cap margin
+    today = datetime.datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")  # Google resets the quota at midnight Pacific
     q = json.load(open(QUOTA)) if os.path.exists(QUOTA) else {}
     q[today] = q.get(today, 0) + add
     json.dump(q, open(QUOTA, "w"))
@@ -143,6 +144,46 @@ def cmd_recent():
     os._exit(0)
 
 
+def dur_s(iso):
+    m = re.match(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso or "")
+    d, h, mi, se = (int(x or 0) for x in m.groups()) if m else (0, 0, 0, 0)
+    return d * 86400 + h * 3600 + mi * 60 + se
+
+
+def cmd_videos():
+    """Last 50 uploads per channel with views/likes/comments/duration/paid-promotion flag: 2 units per channel."""
+    chans = sorted((json.loads(l) for l in open(CHANNELS)), key=lambda c: -c["subs"])
+    have = {json.loads(l)["id"] for l in open(VIDEOS)} if os.path.exists(VIDEOS) else set()
+    todo = [c for c in chans if c["subs"] >= MIN_SUBS and c["id"] not in have]
+    print(f"{len(todo)} channels for video stats ({len(have)} cached), quota used today {quota()}", flush=True)
+    with open(VIDEOS, "a") as fh:
+        for i, c in enumerate(todo, 1):
+            if quota() + 2 > DAILY_CAP:
+                print(f"daily quota reached after {i - 1}; run again after midnight Pacific to continue", flush=True); return
+            try:
+                pl = api("playlistItems", {"part": "contentDetails", "playlistId": "UU" + c["id"][2:], "maxResults": 50}); quota(1)
+                ids = [x["contentDetails"]["videoId"] for x in pl.get("items", [])]
+                vs = api("videos", {"part": "snippet,statistics,contentDetails,paidProductPlacementDetails", "id": ",".join(ids)}) if ids else {"items": []}
+                quota(1 if ids else 0)
+            except RuntimeError as e:
+                if "quotaExceeded" in str(e):
+                    print("quota exceeded; run again after midnight Pacific", flush=True); return
+                if '"404"' in str(e) or str(e).startswith("404"):
+                    vs = {"items": []}
+                else:
+                    raise
+            rows = []
+            for v in vs.get("items", []):
+                sn, st = v.get("snippet", {}), v.get("statistics", {})
+                rows.append({"id": v["id"], "title": sn.get("title", ""), "tags": sn.get("tags", [])[:25], "date": sn.get("publishedAt", "")[:10],
+                             "views": int(st.get("viewCount", 0) or 0), "likes": int(st.get("likeCount", 0) or 0), "comments": int(st.get("commentCount", 0) or 0),
+                             "dur": dur_s(v.get("contentDetails", {}).get("duration")), "live": sn.get("liveBroadcastContent", "none") != "none" or "liveStreamingDetails" in v,
+                             "paid": bool(v.get("paidProductPlacementDetails", {}).get("hasPaidProductPlacement"))})
+            fh.write(json.dumps({"id": c["id"], "videos": rows}, ensure_ascii=False) + "\n"); fh.flush()
+            if i % 100 == 0:
+                print(f"{i}/{len(todo)} (quota {quota()})", flush=True)
+
+
 if __name__ == "__main__":
     os.makedirs(D, exist_ok=True)
-    {"search": cmd_search, "channels": cmd_channels, "recent": cmd_recent}[sys.argv[1]]()
+    {"search": cmd_search, "channels": cmd_channels, "recent": cmd_recent, "videos": cmd_videos}[sys.argv[1]]()

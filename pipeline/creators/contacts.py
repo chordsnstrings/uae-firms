@@ -2,7 +2,7 @@
 
   python pipeline/creators/contacts.py      # data/interim/creators/sites.jsonl, keyed by the URL build.py looks up
 """
-import json, os, re, sys
+import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -11,6 +11,7 @@ from scrape_firm_sites import get  # noqa: E402  (curl with hard time limit)
 import build  # noqa: E402
 
 OUT = os.path.join(build.D, "sites.jsonl")
+MX = os.path.join(build.D, "mx.json")
 CONTACT_LINK = re.compile(r'href="([^"]+)"[^>]*>[^<]{0,40}(contact|about|press|business|work with|collab|お問い合わせ|お仕事|連絡|联系|聯絡|商务|商務|合作)', re.I)
 
 
@@ -24,10 +25,40 @@ def urls():
     for c in build.load("yt_channels.jsonl"):
         if c["subs"] >= 1000:
             soc = build.socials(c["description"])
-            for u in (soc.get("linktree"), build.website_in(c["description"])):
+            for u in [soc.get("linktree")] + build.websites_in(c["description"])[:3]:
                 if u:
                     out.add(u)
     return sorted(out)
+
+
+def mx_ok(domain):
+    """True if the domain can receive mail (MX record, or an A record as implicit MX); None if the lookup failed."""
+    for rtype in ("MX", "A"):
+        try:
+            p = subprocess.run(["curl", "-s", "--max-time", "15", "-H", "accept: application/dns-json",
+                                f"https://cloudflare-dns.com/dns-query?name={domain}&type={rtype}"], capture_output=True, text=True, timeout=20)
+            j = json.loads(p.stdout)
+        except (subprocess.TimeoutExpired, ValueError):
+            return None
+        if j.get("Status") == 3:
+            return False
+        if any(a.get("type") in (15, 1) for a in j.get("Answer", [])):
+            return True
+    return False
+
+
+def cmd_mx():
+    rows = build.main(write=False)
+    doms = sorted({e.split("@")[1].lower() for r in rows for e in r["emails"]})
+    have = json.load(open(MX)) if os.path.exists(MX) else {}
+    todo = [d for d in doms if d not in have]
+    print(f"{len(todo)} email domains to check ({len(have)} cached)", flush=True)
+    with ThreadPoolExecutor(8) as ex:
+        for d, ok in zip(todo, ex.map(mx_ok, todo)):
+            if ok is not None:
+                have[d] = ok
+    json.dump(have, open(MX, "w"))
+    print(f"{sum(not v for v in have.values())} domains cannot receive mail", flush=True)
 
 
 def scan(url):
@@ -66,4 +97,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    cmd_mx() if sys.argv[1:] == ["mx"] else main()

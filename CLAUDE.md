@@ -29,7 +29,8 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
 doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):
-- User's game: all genres, Steam/PC only; markets US, Japan, China; deliverable = list only (no outreach sending).
+- User's games: horror, cozy, 2D platformer, board roguelike (build.MY_GAMES -> fit 0-100); Steam/PC; markets US/JP/CN;
+  deliverable = list only (no outreach sending).
 - Sources: Steam curators (public ajaxgetcurators per store language english/schinese/tchinese/japanese; detail +
   50 picks for >=100 followers; picks tagged via IStoreBrowseService/GetItems) and YouTube Data API (key must
   have YouTube Data API v3 enabled; 62 searches ~8.1k units/day; RSS for recent uploads). Bilibili blocked
@@ -37,3 +38,8 @@ doc id = creator id with unsafe chars -> "_", field `creator` holds the real id)
 - Genre = Steam tags of picks (curators) / keywords EN-JA-ZH (YouTube); buckets in build.GENRES.
 - contacts.py scans linked websites / link-in-bio pages for emails + socials. All curators reachable via
   Steam Curator Connect.
+- Enrichment: youtube.py videos (last 50 uploads: median views, engagement, uploads/month, Shorts/live/paid share;
+  2 units/channel; quota day = Pacific), steam_curators.py history (200 reviews: free-key share, rate, EA share)
+  + names (JA/ZH store names for title matching), contacts.py mx (DoH MX check drops dead domains).
+  build.py: genres from matched games (1-word names only via video tags/brackets), merge = same person across
+  Steam/YouTube via links, steam curator id, exact name, or X/email resembling the name.

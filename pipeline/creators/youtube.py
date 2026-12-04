@@ -83,7 +83,7 @@ def api(path, params):
             body, code = "", "0"
         if code == "200":
             return json.loads(body)
-        if code in ("0", "500", "503"):
+        if code in ("0", "000", "429", "500", "502", "503"):
             time.sleep(5 * (a + 1)); continue
         raise RuntimeError(f"{code} {body[:300]}")
     raise RuntimeError("YouTube API unreachable")

@@ -43,3 +43,8 @@ doc id = creator id with unsafe chars -> "_", field `creator` holds the real id)
   + names (JA/ZH store names for title matching), contacts.py mx (DoH MX check drops dead domains).
   build.py: genres from matched games (1-word names only via video tags/brackets), merge = same person across
   Steam/YouTube via links, steam curator id, exact name, or X/email resembling the name.
+- Round 2 (youtube.py Q tail): 45 one-page searches on the user's 4 genres EN/JA/ZH; `featured` = channelSections of creators
+  with fit>=40 (1 unit each, ~50% list featured channels) -> yt_featured.jsonl, fed into `channels`.
+- Dashboard outreach doc fields: stage (""/contacted/replied/key/covered/declined; legacy `contacted` bool kept in sync),
+  via, stageAt, at (first contact), note, found{email,instagram,x,other}. "Find a contact first" = no email/X/IG/Discord and
+  not a Steam curator; links the YouTube About page (business email needs a signed-in viewer - never scrape it).

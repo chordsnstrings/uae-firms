@@ -4,6 +4,7 @@ YouTube Data API v3 (key from env GOOGLE_PLACES_API_KEY or YOUTUBE_API_KEY; free
 search.list = 100 units, channels.list = 1 unit per 50 channels. Recent uploads come from the public RSS feed (no quota).
 
   python pipeline/creators/youtube.py search     # yt_search.jsonl (video hits -> channel ids), stops near the daily quota
+  python pipeline/creators/youtube.py featured   # yt_featured.jsonl (channels featured by creators with fit >= 40)
   python pipeline/creators/youtube.py channels   # yt_channels.jsonl (stats, country, description, keywords)
   python pipeline/creators/youtube.py recent     # yt_recent.jsonl (last 15 upload titles + dates per channel)
 """
@@ -13,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 D = os.path.join(ROOT, "data", "interim", "creators")
-SEARCH, CHANNELS, RECENT, QUOTA, VIDEOS = (os.path.join(D, f) for f in ("yt_search.jsonl", "yt_channels.jsonl", "yt_recent.jsonl", "yt_quota.json", "yt_videos.jsonl"))
+SEARCH, CHANNELS, RECENT, QUOTA, VIDEOS, FEATURED = (os.path.join(D, f) for f in ("yt_search.jsonl", "yt_channels.jsonl", "yt_recent.jsonl", "yt_quota.json", "yt_videos.jsonl", "yt_featured.jsonl"))
 KEY = os.environ.get("YOUTUBE_API_KEY") or os.environ.get("GOOGLE_PLACES_API_KEY", "")
 DAILY_CAP = 9900
 SINCE = "2025-06-01T00:00:00Z"
@@ -48,6 +49,28 @@ for q, g, region, lang in [("独立游戏 推荐", "Indie general", "TW", "zh-Ha
                            ("模拟经营 游戏 推荐", "Simulation & management", "TW", "zh-Hans"), ("解谜游戏 推荐", "Puzzle", "TW", "zh-Hans"),
                            ("策略游戏 推荐", "Strategy", "TW", "zh-Hans")]:
     Q.append((q, lang, region, g, 2 if g == "Indie general" else 1))
+
+# round 2: the user's own genres (horror, cozy, 2D platformer, board / deck roguelike), one page each
+for q, g in [("indie horror game", "Horror"), ("short horror games", "Horror"), ("analog horror game", "Horror"), ("free horror games steam", "Horror"),
+             ("scary indie games", "Horror"), ("horror game demo steam next fest", "Horror"), ("cozy indie game review", "Cozy & casual"),
+             ("wholesome games", "Cozy & casual"), ("cozy game recommendations", "Cozy & casual"), ("relaxing indie games", "Cozy & casual"),
+             ("upcoming cozy games", "Cozy & casual"), ("2d platformer indie", "2D platformer"), ("pixel art platformer", "2D platformer"),
+             ("precision platformer", "2D platformer"), ("new platformer games", "2D platformer"), ("roguelike deckbuilder", "Board & deck roguelike"),
+             ("balatro like games", "Board & deck roguelike"), ("dice roguelike", "Board & deck roguelike"), ("board game roguelike", "Board & deck roguelike"),
+             ("card roguelike new", "Board & deck roguelike"), ("underrated indie games", "Indie general"), ("indie games worth playing", "Indie general"),
+             ("small indie games", "Indie general"), ("indie game showcase", "Indie general")]:
+    Q.append((q, "en", "US", g, 1))
+for q, g in [("フリーホラーゲーム 実況", "Horror"), ("短編ホラー 実況", "Horror"), ("インディーホラー", "Horror"), ("癒しゲーム 紹介", "Cozy & casual"),
+             ("スローライフ ゲーム", "Cozy & casual"), ("2Dアクション 実況", "2D platformer"), ("横スクロール アクション インディー", "2D platformer"),
+             ("デッキ構築 ローグライク", "Board & deck roguelike"), ("ボードゲーム ローグライク", "Board & deck roguelike"),
+             ("インディーゲーム ゆっくり実況", "Indie general"), ("Steam 神ゲー 紹介", "Indie general")]:
+    Q.append((q, "ja", "JP", g, 1))
+for q, g, lang in [("恐怖游戏 独立", "Horror", "zh-Hans"), ("恐怖遊戲 推薦", "Horror", "zh-Hant"), ("治愈游戏 推荐", "Cozy & casual", "zh-Hans"),
+                   ("療癒遊戲 推薦", "Cozy & casual", "zh-Hant"), ("平台跳跃 游戏 推荐", "2D platformer", "zh-Hans"),
+                   ("横版动作 独立游戏", "2D platformer", "zh-Hans"), ("卡牌 肉鸽 推荐", "Board & deck roguelike", "zh-Hans"),
+                   ("卡牌構築 遊戲", "Board & deck roguelike", "zh-Hant"), ("小众 独立游戏 推荐", "Indie general", "zh-Hans"),
+                   ("Steam 好玩 独立游戏", "Indie general", "zh-Hans")]:
+    Q.append((q, lang, "TW", g, 1))
 
 
 def api(path, params):
@@ -99,8 +122,28 @@ def cmd_search():
             print(f"{q}: done (quota used today {quota()})", flush=True)
 
 
+def cmd_featured(min_fit=40):
+    """Channels that well-fitting creators feature on their own channel page (channelSections, 1 unit per channel)."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import build
+    rows = build.main(write=False)
+    have = {json.loads(l)["id"] for l in open(FEATURED)} if os.path.exists(FEATURED) else set()
+    todo = [r["id"][3:] for r in sorted(rows, key=lambda r: -max((r.get("fit") or {}).values(), default=0))
+            if r["id"].startswith("yt:") and max((r.get("fit") or {}).values(), default=0) >= min_fit and r["id"][3:] not in have]
+    print(f"{len(todo)} channels to check for featured channels")
+    with open(FEATURED, "a") as fh:
+        for cid in todo:
+            if quota() + 1 > DAILY_CAP:
+                print("daily quota reached"); return
+            j = api("channelSections", {"part": "snippet,contentDetails", "channelId": cid}); quota(1)
+            ch = [c for s in j.get("items", []) if s["snippet"]["type"] == "multiplechannels" for c in s.get("contentDetails", {}).get("channels", [])]
+            fh.write(json.dumps({"id": cid, "featured": [c for c in dict.fromkeys(ch) if c != cid]}) + "\n"); fh.flush()
+
+
 def cmd_channels():
     ids = {h["channelId"] for l in open(SEARCH) for h in json.loads(l)["hits"]}
+    if os.path.exists(FEATURED):
+        ids |= {c for l in open(FEATURED) for c in json.loads(l)["featured"]}
     have = {json.loads(l)["id"] for l in open(CHANNELS)} if os.path.exists(CHANNELS) else set()
     todo = sorted(ids - have)
     print(f"{len(todo)} channels to look up")
@@ -186,4 +229,4 @@ def cmd_videos():
 
 if __name__ == "__main__":
     os.makedirs(D, exist_ok=True)
-    {"search": cmd_search, "channels": cmd_channels, "recent": cmd_recent, "videos": cmd_videos}[sys.argv[1]]()
+    {"search": cmd_search, "featured": cmd_featured, "channels": cmd_channels, "recent": cmd_recent, "videos": cmd_videos}[sys.argv[1]]()

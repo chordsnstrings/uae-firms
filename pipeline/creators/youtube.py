@@ -197,7 +197,8 @@ def cmd_videos():
     """Last 50 uploads per channel with views/likes/comments/duration/paid-promotion flag: 2 units per channel."""
     chans = sorted((json.loads(l) for l in open(CHANNELS)), key=lambda c: -c["subs"])
     have = {json.loads(l)["id"] for l in open(VIDEOS)} if os.path.exists(VIDEOS) else set()
-    todo = [c for c in chans if c["subs"] >= MIN_SUBS and c["id"] not in have]
+    todo = [c for c in chans if c["subs"] >= MIN_SUBS and c["id"] not in have
+            and (not c["topics"] or any("game" in t.lower() for t in c["topics"]))]  # build.py drops non-gaming channels anyway
     print(f"{len(todo)} channels for video stats ({len(have)} cached), quota used today {quota()}", flush=True)
     with open(VIDEOS, "a") as fh:
         for i, c in enumerate(todo, 1):

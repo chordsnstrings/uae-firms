@@ -41,10 +41,11 @@ BOARDY = {"Board Game", "Tabletop", "Dice", "Card Game", "Deckbuilding", "Roguel
 KW_GENRE = {  # YouTube keyword cues (EN / JA / ZH), used when too few videos match a Steam game
     "Roguelike": r"rogue-?li[kt]e|survivors-?like|bullet heaven|ローグ|肉鸽|肉鴿",
     "Action": r"soulslike|souls-like|shooter|hack and slash|boss fight|アクション|动作|動作|射击",
-    "Horror": r"horror|scary|creepy|terrifying|ホラー|恐怖|怖い|驚悚|惊悚",
+    "Horror": r"horror|scary game|creepy|ホラー|怖い(ゲーム|話)|恐怖(游戏|遊戲|ゲーム|游|遊|解谜|解謎|实况|實況)|驚悚|惊悚",
     "Cozy & casual": r"\bcozy|cosy|wholesome|relaxing|farming|life sim|cute game|まったり|癒し|牧場|休闲|治愈|療癒",
     "2D platformer": r"platformer|metroidvania|side-?scroll|2d action|プラットフォーマー|横スクロール|2Dアクション|メトロイド|平台跳跃|平台跳躍|横版|橫版",
-    "Board & deck roguelike": r"deck-?build|board game|\bdice\b|card game|slay the spire|balatro|ボードゲーム|デッキ構築|カードゲーム|サイコロ|桌游|桌遊|卡牌|骰子",
+    # roguelike context required: plain "card game" / "board game" / 卡牌 also match gacha card games and tabletop skits
+    "Board & deck roguelike": r"deck-?build|(card|dice|board|deck)[ -]?(rogue|battler)|rogue[a-z]* (card|deck|dice|board)|slay the spire|balatro|デッキ構築|ローグライク.{0,8}(カード|デッキ|ボード|ダイス)|(カード|デッキ|ボード|ダイス).{0,8}ローグ|卡牌构筑|卡牌構築|(卡牌|骰子|桌游|桌遊).{0,6}(肉鸽|肉鴿|roguelike)|(肉鸽|肉鴿).{0,6}(卡牌|骰子|桌游|桌遊)",
     "Simulation & management": r"simulat|management|city.?build|colony|factory|automation|tycoon|シミュレーション|経営|街づくり|模拟|模擬|经营|經營",
     "Strategy": r"strategy|tactics|\brts\b|\b4x\b|tower defen[cs]e|grand strategy|ストラテジー|戦略|タワーディフェンス|策略|戰略",
     "Survival & crafting": r"survival|crafting|サバイバル|クラフト|生存|建造",
@@ -307,7 +308,7 @@ def youtube(sites, base):
             for g, rx in KW_GENRE.items():
                 gc[g] += len(re.findall(rx, titles, re.I)) * 2 + len(re.findall(rx, c["description"] + " " + c["keywords"], re.I))
             for g, n in hits[c["id"]].items():
-                if g in KW_GENRE:
+                if gc.get(g):  # a search hit only counts when the channel's own text also mentions the genre
                     gc[g] += 2 * n
             tot = sum(gc.values())
             frac, from_games = ({g: round(n / tot, 3) for g, n in gc.most_common() if n} if tot else {}), False
@@ -343,7 +344,7 @@ def youtube(sites, base):
                      "paidShare": round(sum(v.get("paid", False) for v in vids) / len(vids), 2), "videosChecked": len(vids)}
         last = max((v["date"] for v in vids), default="")
         corp = re.search(r"\b(official|nintendo|playstation|xbox|ubisoft|bethesda|bandai namco|square enix|capcom|sega|devolver|annapurna|"
-                         r"raw fury|team17|thq|paradox|epic games|steam|ign|gamespot)\b", c["title"], re.I)
+                         r"raw fury|team17|thq|paradox|epic games|steam|ign|gamespot|pok[eé]mon|pokemon)\b|官方|公式|オフィシャル", c["title"], re.I)
         streamy = soc.get("twitch") or stats.get("liveShare", 0) >= 0.2 or re.search(r"\blive\b|stream|配信|直播", titles, re.I)
         kind = ("Publisher / developer" if corp and not re.search(r"\bign\b|gamespot", c["title"], re.I) else "Press / outlet" if corp
                 else "Streamer" if streamy else "YouTuber / reviewer")

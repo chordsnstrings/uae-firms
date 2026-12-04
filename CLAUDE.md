@@ -48,3 +48,6 @@ doc id = creator id with unsafe chars -> "_", field `creator` holds the real id)
 - Dashboard outreach doc fields: stage (""/contacted/replied/key/covered/declined; legacy `contacted` bool kept in sync),
   via, stageAt, at (first contact), note, found{email,instagram,x,other}. "Find a contact first" = no email/X/IG/Discord and
   not a Steam curator; links the YouTube About page (business email needs a signed-in viewer - never scrape it).
+- Keyword genres (channels with <4 matched games): a search-query genre hint counts only if the channel's own text matches
+  that genre; board/deck roguelike keywords need roguelike context (plain card/board game = gacha/tabletop noise); horror
+  drops bare 恐怖/怖い/scary. Titles with 官方/公式/Pokémon -> Publisher / developer.

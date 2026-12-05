@@ -54,3 +54,5 @@ doc id = creator id with unsafe chars -> "_", field `creator` holds the real id)
 - youtube.py `descs`: contact lines of 6 latest video descriptions (1 unit/50 videos) -> yt_descs.jsonl; build.desc_footer:
   socials/linktree only from lines repeated in >=half the videos; emails also from one-off business lines unless they mention
   keys/publisher/dev/steam. Social links on 4+ rows dropped (sponsors/editors). Round 3 = 40 more searches, JA/ZH-heavy.
+- `descs-deep` = 25 latest videos for creators still without email; emails_in decodes ＠, [at]/(at), ★を@に, "x at y dot com";
+  contacts.py `rescan` re-checks sites with no email. YouTube About-page links/business email stay manual (no scraping).

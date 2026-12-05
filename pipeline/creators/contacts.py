@@ -1,6 +1,8 @@
 """Visit each creator's own website / link-in-bio page (and its contact/about/press page) for emails and socials.
 
   python pipeline/creators/contacts.py      # data/interim/creators/sites.jsonl, keyed by the URL build.py looks up
+  python pipeline/creators/contacts.py rescan   # re-check sites with no email found
+  python pipeline/creators/contacts.py mx       # drop email domains that cannot receive mail
 """
 import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -97,5 +99,24 @@ def main():
     os._exit(0)
 
 
+def rescan():
+    """Visit again the reachable sites where no email was found (after the email decoder learned a new obfuscation)."""
+    rows = {}
+    for l in open(OUT):
+        r = json.loads(l); rows[r["url"]] = r
+    todo = [u for u, r in rows.items() if r.get("ok") and not r["emails"]]
+    print(f"{len(todo)} sites to re-check", flush=True)
+    with ThreadPoolExecutor(12) as ex:
+        for fut in as_completed([ex.submit(scan, u) for u in todo]):
+            r = fut.result()
+            if r["ok"]:
+                rows[r["url"]] = r
+    with open(OUT + ".tmp", "w") as fh:
+        fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values())
+    os.replace(OUT + ".tmp", OUT)
+    print(f"{sum(bool(rows[u]['emails']) for u in todo)} now have an email", flush=True)
+    os._exit(0)
+
+
 if __name__ == "__main__":
-    cmd_mx() if sys.argv[1:] == ["mx"] else main()
+    {"mx": cmd_mx, "rescan": rescan}.get((sys.argv[1:] or [""])[0], main)()

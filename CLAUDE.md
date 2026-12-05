@@ -51,3 +51,6 @@ doc id = creator id with unsafe chars -> "_", field `creator` holds the real id)
 - Keyword genres (channels with <4 matched games): a search-query genre hint counts only if the channel's own text matches
   that genre; board/deck roguelike keywords need roguelike context (plain card/board game = gacha/tabletop noise); horror
   drops bare 恐怖/怖い/scary. Titles with 官方/公式/Pokémon -> Publisher / developer.
+- youtube.py `descs`: contact lines of 6 latest video descriptions (1 unit/50 videos) -> yt_descs.jsonl; build.desc_footer:
+  socials/linktree only from lines repeated in >=half the videos; emails also from one-off business lines unless they mention
+  keys/publisher/dev/steam. Social links on 4+ rows dropped (sponsors/editors). Round 3 = 40 more searches, JA/ZH-heavy.

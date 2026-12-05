@@ -22,9 +22,10 @@ def urls():
         for l in d["links"]:
             if l["href"].startswith("http") and not build.NOT_SITE.search(l["href"]):
                 out.add(l["href"])
+    descs = {d["id"]: d for d in build.load("yt_descs.jsonl")}
     for c in build.load("yt_channels.jsonl"):
         if c["subs"] >= 1000:
-            soc = build.socials(c["description"])
+            soc = build.socials(c["description"] + "\n" + build.desc_footer(descs.get(c["id"]))[0])
             for u in [soc.get("linktree")] + build.websites_in(c["description"])[:3]:
                 if u:
                     out.add(u)

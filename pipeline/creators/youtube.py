@@ -6,6 +6,7 @@ search.list = 100 units, channels.list = 1 unit per 50 channels. Recent uploads 
   python pipeline/creators/youtube.py search     # yt_search.jsonl (video hits -> channel ids), stops near the daily quota
   python pipeline/creators/youtube.py featured   # yt_featured.jsonl (channels featured by creators with fit >= 40)
   python pipeline/creators/youtube.py channels   # yt_channels.jsonl (stats, country, description, keywords)
+  python pipeline/creators/youtube.py descs      # yt_descs.jsonl (contact lines from 6 latest video descriptions)
   python pipeline/creators/youtube.py recent     # yt_recent.jsonl (last 15 upload titles + dates per channel)
 """
 import datetime, html, json, os, re, subprocess, sys, time, urllib.parse
@@ -14,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 D = os.path.join(ROOT, "data", "interim", "creators")
-SEARCH, CHANNELS, RECENT, QUOTA, VIDEOS, FEATURED = (os.path.join(D, f) for f in ("yt_search.jsonl", "yt_channels.jsonl", "yt_recent.jsonl", "yt_quota.json", "yt_videos.jsonl", "yt_featured.jsonl"))
+SEARCH, CHANNELS, RECENT, QUOTA, VIDEOS, FEATURED, DESCS = (os.path.join(D, f) for f in ("yt_search.jsonl", "yt_channels.jsonl", "yt_recent.jsonl", "yt_quota.json", "yt_videos.jsonl", "yt_featured.jsonl", "yt_descs.jsonl"))
 KEY = os.environ.get("YOUTUBE_API_KEY") or os.environ.get("GOOGLE_PLACES_API_KEY", "")
 DAILY_CAP = 9900
 SINCE = "2025-06-01T00:00:00Z"
@@ -70,6 +71,24 @@ for q, g, lang in [("恐怖游戏 独立", "Horror", "zh-Hans"), ("恐怖遊戲 
                    ("横版动作 独立游戏", "2D platformer", "zh-Hans"), ("卡牌 肉鸽 推荐", "Board & deck roguelike", "zh-Hans"),
                    ("卡牌構築 遊戲", "Board & deck roguelike", "zh-Hant"), ("小众 独立游戏 推荐", "Indie general", "zh-Hans"),
                    ("Steam 好玩 独立游戏", "Indie general", "zh-Hans")]:
+    Q.append((q, lang, "TW", g, 1))
+
+# round 3: more Japanese / Chinese (thinnest markets) and new English phrasings, one page each
+for q, g in [("steam next fest horror", "Horror"), ("indie horror demo", "Horror"), ("found footage horror game", "Horror"), ("psx style horror game", "Horror"),
+             ("horror game showcase", "Horror"), ("cozy games 2026", "Cozy & casual"), ("cozy game showcase", "Cozy & casual"), ("cute indie games", "Cozy & casual"),
+             ("new farming games", "Cozy & casual"), ("metroidvania new releases", "2D platformer"), ("pixel platformer demo", "2D platformer"),
+             ("new deckbuilder games", "Board & deck roguelike"), ("roguelite new releases", "Roguelike"), ("balatro inspired games", "Board & deck roguelike")]:
+    Q.append((q, "en", "US", g, 1))
+for q, g in [("ホラーゲーム 新作", "Horror"), ("ホラゲー 実況", "Horror"), ("Steam ホラー 実況", "Horror"), ("Steam 体験版 ホラー", "Horror"),
+             ("インディーゲーム 新作 紹介", "Indie general"), ("Steam 無料ゲーム 実況", "Indie general"), ("癒し系ゲーム 実況", "Cozy & casual"),
+             ("スローライフゲーム 実況", "Cozy & casual"), ("牧場ゲーム 実況", "Cozy & casual"), ("2Dアクション インディー", "2D platformer"),
+             ("ローグライク デッキ構築 実況", "Board & deck roguelike"), ("ローグライト 新作", "Roguelike"), ("Steam おすすめ ローグライク", "Roguelike")]:
+    Q.append((q, "ja", "JP", g, 1))
+for q, g, lang in [("恐怖游戏 推荐 steam", "Horror", "zh-Hans"), ("独立恐怖游戏 实况", "Horror", "zh-Hans"), ("恐怖遊戲 新作", "Horror", "zh-Hant"),
+                   ("steam 治愈 游戏", "Cozy & casual", "zh-Hans"), ("种田 游戏 推荐", "Cozy & casual", "zh-Hans"), ("模擬經營 遊戲 推薦", "Cozy & casual", "zh-Hant"),
+                   ("肉鸽 新游 推荐", "Roguelike", "zh-Hans"), ("卡牌 roguelike 新游", "Board & deck roguelike", "zh-Hans"), ("平台跳跃 独立", "2D platformer", "zh-Hans"),
+                   ("steam 新品节 试玩", "Indie general", "zh-Hans"), ("steam 新品節 試玩", "Indie general", "zh-Hant"), ("独立游戏 试玩", "Indie general", "zh-Hans"),
+                   ("獨立遊戲 試玩", "Indie general", "zh-Hant")]:
     Q.append((q, lang, "TW", g, 1))
 
 
@@ -228,6 +247,43 @@ def cmd_videos():
                 print(f"{i}/{len(todo)} (quota {quota()})", flush=True)
 
 
+KEEP_LINE = re.compile(r"@|https?://|business|inquir|enquir|contact|sponsor|collab|お仕事|依頼|問い合わせ|連絡|商务|商務|合作|联系|聯絡|聯繫|邮箱|郵箱", re.I)
+
+
+def cmd_descs():
+    """Contact-looking lines from each channel's 6 latest video descriptions (business email / socials footers): 1 unit per 50 videos."""
+    vids = {}
+    for l in open(VIDEOS):
+        r = json.loads(l)
+        if r["videos"]:
+            vids[r["id"]] = [v["id"] for v in sorted(r["videos"], key=lambda v: v["date"], reverse=True)[:6]]
+    have = {json.loads(l)["id"] for l in open(DESCS)} if os.path.exists(DESCS) else set()
+    todo = [(c, v) for c, v in vids.items() if c not in have]
+    print(f"{len(todo)} channels for description footers", flush=True)
+    groups, cur = [], []
+    for c, v in todo:
+        if sum(len(x) for _, x in cur) + len(v) > 50:
+            groups.append(cur); cur = []
+        cur.append((c, v))
+    groups += [cur] if cur else []
+    with open(DESCS, "a") as fh:
+        for i, g in enumerate(groups, 1):
+            if quota() + 1 > DAILY_CAP:
+                print("daily quota reached"); return
+            j = api("videos", {"part": "snippet", "id": ",".join(x for _, v in g for x in v)}); quota(1)
+            desc = {it["id"]: it["snippet"].get("description", "") for it in j.get("items", [])}
+            for c, v in g:
+                texts = [desc[x] for x in v if x in desc]
+                cnt = {}
+                for t in texts:
+                    for line in dict.fromkeys(x.strip()[:300] for x in t.splitlines() if KEEP_LINE.search(x)):
+                        cnt[line] = cnt.get(line, 0) + 1
+                fh.write(json.dumps({"id": c, "n": len(texts), "lines": sorted(cnt.items(), key=lambda kv: -kv[1])[:60]}, ensure_ascii=False) + "\n")
+            fh.flush()
+            if i % 20 == 0:
+                print(f"{i}/{len(groups)} (quota {quota()})", flush=True)
+
+
 if __name__ == "__main__":
     os.makedirs(D, exist_ok=True)
-    {"search": cmd_search, "featured": cmd_featured, "channels": cmd_channels, "recent": cmd_recent, "videos": cmd_videos}[sys.argv[1]]()
+    {"search": cmd_search, "featured": cmd_featured, "channels": cmd_channels, "recent": cmd_recent, "videos": cmd_videos, "descs": cmd_descs}[sys.argv[1]]()

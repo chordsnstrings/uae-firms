@@ -62,7 +62,7 @@ SOCIAL = {"youtube": r"(?:youtube\.com/(?:@|channel/|c/|user/)[^\s\"'<>?#,)]+|yo
           "bilibili": r"(?:space\.)?bilibili\.com/[0-9A-Za-z/]+", "tiktok": r"tiktok\.com/@[A-Za-z0-9_.]+", "instagram": r"instagram\.com/[A-Za-z0-9_.]+",
           "facebook": r"facebook\.com/[A-Za-z0-9_.-]+", "nicovideo": r"nicovideo\.jp/user/\d+", "weibo": r"weibo\.com/[A-Za-z0-9_/]+",
           "linktree": r"(?:linktr\.ee|beacons\.ai|lit\.link|bio\.link|campsite\.bio)/[A-Za-z0-9_.-]+", "patreon": r"patreon\.com/[A-Za-z0-9_]+"}
-X_NOT_HANDLE = {"intent", "share", "home", "search", "i", "hashtag", "steam", "youtube", "twitch", "login", "signup"}
+X_NOT_HANDLE = {"intent", "share", "home", "search", "i", "hashtag", "steam", "youtube", "twitch", "login", "signup", "users"}
 NOT_SITE = re.compile(r"youtube|youtu\.be|twitch|twitter|x\.com|instagram|tiktok|facebook|discord|patreon|amzn|amazon|bit\.ly|steampowered|"
                       r"steamcommunity|reddit|bilibili|nicovideo|ko-fi|streamlabs|streamelements|spotify|apple\.com|google|gofundme|"
                       r"throne|merch|teespring|spreadshirt|fourthwall|humblebundle|g2a|instant-gaming|nordvpn|gamesplanet|fanatical|epicgames|"
@@ -111,6 +111,21 @@ def websites_in(text):
 
 def website_in(text):
     return (websites_in(text) or [""])[0]
+
+
+DESC_BIZ = re.compile(r"business|inquir|enquir|contact|sponsor|collab|partnership|お仕事|依頼|問い合わせ|連絡|商务|商務|合作|联系|聯絡|聯繫|邮箱|郵箱", re.I)
+DESC_NOT_MINE = re.compile(r"provided|\bkeys?\b|publisher|developer|\bdevs?\b|press ?kit|wishlist|steam|提供|発売|開発|开发|发行|發行", re.I)
+
+
+def desc_footer(d):
+    """(lines repeated across most of a channel's latest video descriptions, business-contact lines) from yt_descs.jsonl:
+    a creator's own email/socials sit in a footer they paste under every video; one-off lines are often the featured game's."""
+    if not d:
+        return "", ""
+    need = max(2, (d["n"] + 1) // 2)
+    foot = "\n".join(l for l, n in d["lines"] if n >= need)
+    biz = "\n".join(l for l, n in d["lines"] if n < need and DESC_BIZ.search(l) and not DESC_NOT_MINE.search(l))
+    return foot, biz
 
 
 def emails_in(text):
@@ -287,6 +302,7 @@ def youtube(sites, base):
             hits[h["channelId"]][s["genre"]] += 1
     recent = {r["id"]: r["videos"] for r in load("yt_recent.jsonl")}
     vstats = {r["id"]: r["videos"] for r in load("yt_videos.jsonl")}
+    descs = {r["id"]: r for r in load("yt_descs.jsonl")}
     idx, apps, key = name_index()
     out = []
     for c in load("yt_channels.jsonl"):
@@ -319,12 +335,16 @@ def youtube(sites, base):
         market = ("Japan" if ctry == "JP" or sc == "ja" else "China" if ctry in ("CN", "TW", "HK", "MO") or sc == "zh"
                   else "US / English" if ctry in EN_COUNTRIES or (sc == "latin" and not ctry) else "Other")
         lang = {"Japan": "ja", "China": "zh", "US / English": "en"}.get(market, c["lang"] or sc)
+        foot, biz = desc_footer(descs.get(c["id"]))
         soc = socials(c["description"])
+        for k, v in socials(foot).items():
+            soc.setdefault(k, v)
         sites_here = websites_in(c["description"])[:3]
         if sites_here:
             soc["website"] = sites_here[0]
         soc["youtube"] = "https://youtube.com/" + (c["handle"] if c["handle"].startswith("@") else "channel/" + c["id"])
         mails = emails_in(c["description"])
+        mails += [e for e in emails_in(foot + "\n" + biz) if e not in mails]
         for u in [soc.get("linktree")] + sites_here:
             s = sites.get(u or "", {})
             mails += [e for e in s.get("emails", []) if e not in mails]
@@ -458,8 +478,12 @@ def main(write=True):
     base = {}
     rows = curators(sites, base)
     rows += youtube(sites, base)
+    # a social link on 4+ unrelated rows is a sponsor, editor or network (often from video-description footers), not the creator
+    lk = lambda k, v: (k, v.lower().rstrip("/").replace("twitter.com", "x.com"))
+    shared = Counter(lk(k, v) for r in rows for k, v in r["links"].items() if k in ("x", "instagram", "tiktok", "twitch", "discord"))
     for r in rows:
         r["emails"] = [e for e in r["emails"] if mx.get(e.split("@")[1].lower(), True)]
+        r["links"] = {k: v for k, v in r["links"].items() if shared.get(lk(k, v), 0) < 4}
     rows = merge(rows)
     if not write:
         return rows

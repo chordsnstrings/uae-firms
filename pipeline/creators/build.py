@@ -61,7 +61,9 @@ SOCIAL = {"youtube": r"(?:youtube\.com/(?:@|channel/|c/|user/)[^\s\"'<>?#,)]+|yo
           "x": r"(?:twitter|x)\.com/[A-Za-z0-9_]{2,15}\b", "discord": r"discord(?:\.gg|app\.com/invite|\.com/invite)/[A-Za-z0-9-]+",
           "bilibili": r"(?:space\.)?bilibili\.com/[0-9A-Za-z/]+", "tiktok": r"tiktok\.com/@[A-Za-z0-9_.]+", "instagram": r"instagram\.com/[A-Za-z0-9_.]+",
           "facebook": r"facebook\.com/[A-Za-z0-9_.-]+", "nicovideo": r"nicovideo\.jp/user/\d+", "weibo": r"weibo\.com/[A-Za-z0-9_/]+",
-          "linktree": r"(?:linktr\.ee|beacons\.ai|lit\.link|bio\.link|campsite\.bio)/[A-Za-z0-9_.-]+", "patreon": r"patreon\.com/[A-Za-z0-9_]+"}
+          "linktree": r"(?:linktr\.ee|beacons\.ai|lit\.link|bio\.link|campsite\.bio|potofu\.me|profcard\.info|linkfly\.to|solo\.to|lnk\.bio|"
+                       r"allmylinks\.com|linkin\.bio|taplink\.cc|bio\.site|msha\.ke|hoo\.be|komi\.io|linkr\.bio|tap\.bio|carrd\.co|"
+                       r"[A-Za-z0-9-]+\.carrd\.co(?=/|\s|$))/?[A-Za-z0-9_.-]*", "patreon": r"patreon\.com/[A-Za-z0-9_]+"}
 X_NOT_HANDLE = {"intent", "share", "home", "search", "i", "hashtag", "steam", "youtube", "twitch", "login", "signup", "users"}
 NOT_SITE = re.compile(r"youtube|youtu\.be|twitch|twitter|x\.com|instagram|tiktok|facebook|discord|patreon|amzn|amazon|bit\.ly|steampowered|"
                       r"steamcommunity|reddit|bilibili|nicovideo|ko-fi|streamlabs|streamelements|spotify|apple\.com|google|gofundme|"
@@ -128,8 +130,17 @@ def desc_footer(d):
     return foot, biz
 
 
+OBFUSCATED = [(re.compile(r"＠|\s*[\[(（【<]\s*(?:at|アット|@|＠)\s*[\])）】>]\s*", re.I), "@"),
+              (re.compile(r"\s*[\[(（【<]\s*(?:dot|ドット)\s*[\])）】>]\s*", re.I), "."),
+              (re.compile(r"(?<=[A-Za-z0-9._%+-])\s?[★☆◆◇●○■□]\s?(?=[A-Za-z0-9-]+\.[A-Za-z]{2,})"), "@"),  # "name★gmail.com (★を@に)"
+              (re.compile(r"\b([A-Za-z0-9._%+-]{3,}) at ([A-Za-z0-9-]+) dot (com|net|org|jp|co|tv|gg|io|me)\b", re.I), r"\1@\2.\3")]
+
+
 def emails_in(text):
-    return list(dict.fromkeys(e.rstrip(".") for e in EMAIL.findall(text or "") if not JUNK.search(e)))
+    text = text or ""
+    for rx, rep in OBFUSCATED:
+        text = rx.sub(rep, text)
+    return list(dict.fromkeys(e.rstrip(".") for e in EMAIL.findall(text) if not JUNK.search(e)))
 
 
 def load(name):

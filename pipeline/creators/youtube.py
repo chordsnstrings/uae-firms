@@ -7,6 +7,7 @@ search.list = 100 units, channels.list = 1 unit per 50 channels. Recent uploads 
   python pipeline/creators/youtube.py featured   # yt_featured.jsonl (channels featured by creators with fit >= 40)
   python pipeline/creators/youtube.py channels   # yt_channels.jsonl (stats, country, description, keywords)
   python pipeline/creators/youtube.py descs      # yt_descs.jsonl (contact lines from 6 latest video descriptions)
+  python pipeline/creators/youtube.py descs-deep # 25 latest videos for creators still without an email
   python pipeline/creators/youtube.py recent     # yt_recent.jsonl (last 15 upload titles + dates per channel)
 """
 import datetime, html, json, os, re, subprocess, sys, time, urllib.parse
@@ -247,18 +248,27 @@ def cmd_videos():
                 print(f"{i}/{len(todo)} (quota {quota()})", flush=True)
 
 
-KEEP_LINE = re.compile(r"@|https?://|business|inquir|enquir|contact|sponsor|collab|お仕事|依頼|問い合わせ|連絡|商务|商務|合作|联系|聯絡|聯繫|邮箱|郵箱", re.I)
+KEEP_LINE = re.compile(r"@|＠|[★☆◆●■]|\(at\)|\[at\]| at .+ dot |アット|https?://|e-?mail|メール|business|inquir|enquir|contact|sponsor|collab|お仕事|依頼|"
+                       r"問い合わせ|連絡|商务|商務|合作|联系|聯絡|聯繫|邮箱|郵箱|信箱", re.I)
 
 
-def cmd_descs():
-    """Contact-looking lines from each channel's 6 latest video descriptions (business email / socials footers): 1 unit per 50 videos."""
+def cmd_descs(deep=False):
+    """Contact-looking lines from each channel's 6 latest video descriptions (business email / socials footers): 1 unit per 50 videos.
+    deep: 25 latest videos for 1k+ creators the current build still has no email for (a later line replaces the earlier one)."""
+    n_vid = 25 if deep else 6
     vids = {}
     for l in open(VIDEOS):
         r = json.loads(l)
         if r["videos"]:
-            vids[r["id"]] = [v["id"] for v in sorted(r["videos"], key=lambda v: v["date"], reverse=True)[:6]]
-    have = {json.loads(l)["id"] for l in open(DESCS)} if os.path.exists(DESCS) else set()
-    todo = [(c, v) for c, v in vids.items() if c not in have]
+            vids[r["id"]] = [v["id"] for v in sorted(r["videos"], key=lambda v: v["date"], reverse=True)[:n_vid]]
+    prev = {json.loads(l)["id"]: json.loads(l)["n"] for l in open(DESCS)} if os.path.exists(DESCS) else {}
+    if deep:
+        sys.path.insert(0, os.path.dirname(__file__))
+        import build
+        no_mail = {r["id"][3:] for r in build.main(write=False) if r["id"].startswith("yt:") and not r["emails"]}
+        todo = [(c, v) for c, v in vids.items() if c in no_mail and prev.get(c, 0) < len(v) and len(v) > 6]
+    else:
+        todo = [(c, v) for c, v in vids.items() if c not in prev]
     print(f"{len(todo)} channels for description footers", flush=True)
     groups, cur = [], []
     for c, v in todo:
@@ -286,4 +296,4 @@ def cmd_descs():
 
 if __name__ == "__main__":
     os.makedirs(D, exist_ok=True)
-    {"search": cmd_search, "featured": cmd_featured, "channels": cmd_channels, "recent": cmd_recent, "videos": cmd_videos, "descs": cmd_descs}[sys.argv[1]]()
+    {"search": cmd_search, "featured": cmd_featured, "channels": cmd_channels, "recent": cmd_recent, "videos": cmd_videos, "descs": cmd_descs, "descs-deep": lambda: cmd_descs(deep=True)}[sys.argv[1]]()

@@ -56,3 +56,13 @@ doc id = creator id with unsafe chars -> "_", field `creator` holds the real id)
   keys/publisher/dev/steam. Social links on 4+ rows dropped (sponsors/editors). Round 3 = 40 more searches, JA/ZH-heavy.
 - `descs-deep` = 25 latest videos for creators still without email; emails_in decodes ＠, [at]/(at), ★を@に, "x at y dot com";
   contacts.py `rescan` re-checks sites with no email. YouTube About-page links/business email stay manual (no scraping).
+
+Personal trainers for musclit.com (separate artifact, page dashboard_trainers/index.html, db collection `trainer_outreach`,
+field `trainer` = real id; dashboard_trainers/*.json gitignored):
+- Musclit = muscle-map Instagram Reels from gym clips, $2/Reel, free check. Targets = trainers/coaches who post short exercise clips.
+- Source = YouTube only (Instagram/TikTok have no public discovery API). pipeline/trainers/youtube.py reuses creators/youtube.py
+  (same key + quota counter; sets yt.SEARCH/CHANNELS/VIDEOS/DESCS/FEATURED/TOPIC_OK/NO_MAIL to data/interim/trainers).
+  Run order shares one quota: trainers steps then creators steps (scratchpad chain), resume after midnight Pacific.
+- build.py: type (trainer/coach, physio, nutrition, fitness creator, brand/gym/media), niches, Shorts share, exercise-demo share,
+  coaching links; score = trainer + Shorts + demos + 5k-600k subs + active + email/IG + coaching + EN market. Pitch (email + DM)
+  generated in the page from facts on musclit.com only, link with utm_source=outreach&utm_medium=email|dm&utm_campaign=trainers.

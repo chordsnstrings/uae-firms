@@ -1,0 +1,73 @@
+"""Emails and socials from trainers' own websites / link-in-bio pages (reuses pipeline/creators/contacts.py scanner).
+
+  python pipeline/trainers/contacts.py          # data/interim/trainers/sites.jsonl
+  python pipeline/trainers/contacts.py rescan   # re-check reachable sites where no email was found
+  python pipeline/trainers/contacts.py mx       # mx.json: email domains that cannot receive mail are dropped by build.py
+"""
+import importlib.util, json, os, sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "creators"))
+import build as cb  # noqa: E402
+import contacts as cc  # noqa: E402
+
+D = os.path.join(os.path.dirname(__file__), "..", "..", "data", "interim", "trainers")
+OUT, MX = os.path.join(D, "sites.jsonl"), os.path.join(D, "mx.json")
+
+
+def trainers_build():
+    spec = importlib.util.spec_from_file_location("trainers_build", os.path.join(os.path.dirname(__file__), "build.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+def urls():
+    descs = {d["id"]: d for d in trainers_build().load("yt_descs.jsonl")}
+    out = set()
+    for l in open(os.path.join(D, "yt_channels.jsonl")):
+        c = json.loads(l)
+        if c["subs"] >= 1000:
+            soc = cb.socials(c["description"] + "\n" + cb.desc_footer(descs.get(c["id"]))[0])
+            out.update(u for u in [soc.get("linktree")] + cb.websites_in(c["description"])[:3] if u)
+    return sorted(out)
+
+
+def run(todo, rows):
+    with ThreadPoolExecutor(12) as ex:
+        for fut in as_completed([ex.submit(cc.scan, u) for u in todo]):
+            r = fut.result()
+            if r["ok"] or r["url"] not in rows:
+                rows[r["url"]] = r
+    with open(OUT + ".tmp", "w") as fh:
+        fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values())
+    os.replace(OUT + ".tmp", OUT)
+
+
+def main(rescan=False):
+    rows = {}
+    if os.path.exists(OUT):
+        for l in open(OUT):
+            r = json.loads(l); rows[r["url"]] = r
+    todo = [u for u, r in rows.items() if r.get("ok") and not r["emails"]] if rescan else [u for u in urls() if u not in rows]
+    print(f"{len(todo)} sites to visit ({len(rows)} cached)", flush=True)
+    run(todo, rows)
+    print(f"{sum(bool(rows[u]['emails']) for u in todo)} of them have an email", flush=True)
+    os._exit(0)
+
+
+def cmd_mx():
+    doms = sorted({e.split("@")[1].lower() for r in trainers_build().main(write=False) for e in r["emails"]})
+    have = json.load(open(MX)) if os.path.exists(MX) else {}
+    todo = [d for d in doms if d not in have]
+    print(f"{len(todo)} email domains to check ({len(have)} cached)", flush=True)
+    with ThreadPoolExecutor(8) as ex:
+        for d, ok in zip(todo, ex.map(cc.mx_ok, todo)):
+            if ok is not None:
+                have[d] = ok
+    json.dump(have, open(MX, "w"))
+    print(f"{sum(not v for v in have.values())} domains cannot receive mail", flush=True)
+
+
+if __name__ == "__main__":
+    arg = (sys.argv[1:] or [""])[0]
+    cmd_mx() if arg == "mx" else main(rescan=arg == "rescan")

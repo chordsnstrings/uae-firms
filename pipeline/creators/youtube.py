@@ -21,6 +21,8 @@ KEY = os.environ.get("YOUTUBE_API_KEY") or os.environ.get("GOOGLE_PLACES_API_KEY
 DAILY_CAP = 9900
 SINCE = "2025-06-01T00:00:00Z"
 MIN_SUBS = 1000
+NO_MAIL = None  # optional callable -> channel ids still without an email (descs-deep); default = creators build
+TOPIC_OK = "game"  # YouTube topic tag a channel must carry (if it has any) to get video stats; the trainers pipeline sets its own
 
 # (query, language, region, genre hint, pages)
 Q = []
@@ -90,6 +92,26 @@ for q, g, lang in [("恐怖游戏 推荐 steam", "Horror", "zh-Hans"), ("独立�
                    ("肉鸽 新游 推荐", "Roguelike", "zh-Hans"), ("卡牌 roguelike 新游", "Board & deck roguelike", "zh-Hans"), ("平台跳跃 独立", "2D platformer", "zh-Hans"),
                    ("steam 新品节 试玩", "Indie general", "zh-Hans"), ("steam 新品節 試玩", "Indie general", "zh-Hant"), ("独立游戏 试玩", "Indie general", "zh-Hans"),
                    ("獨立遊戲 試玩", "Indie general", "zh-Hant")]:
+    Q.append((q, lang, "TW", g, 1))
+
+# round 4: creators who play specific indie hits in the user's genres (game-name searches), one page each
+for q, g in [("Mouthwashing gameplay", "Horror"), ("Fears to Fathom", "Horror"), ("The Mortuary Assistant", "Horror"), ("The Exit 8 gameplay", "Horror"),
+             ("Buckshot Roulette", "Horror"), ("Iron Lung game", "Horror"), ("Dredge game", "Horror"), ("Sorry We're Closed game", "Horror"),
+             ("Stardew Valley 1.6", "Cozy & casual"), ("Fields of Mistria", "Cozy & casual"), ("Unpacking game", "Cozy & casual"),
+             ("A Little to the Left", "Cozy & casual"), ("Dinkum gameplay", "Cozy & casual"), ("Spiritfarer", "Cozy & casual"), ("Cozy Grove", "Cozy & casual"),
+             ("Wylde Flowers", "Cozy & casual"), ("Celeste game", "2D platformer"), ("Hollow Knight Silksong", "2D platformer"), ("Animal Well", "2D platformer"),
+             ("Nine Sols", "2D platformer"), ("Blasphemous 2", "2D platformer"), ("Pizza Tower", "2D platformer"), ("Dead Cells", "2D platformer"),
+             ("Balatro", "Board & deck roguelike"), ("Slay the Spire 2", "Board & deck roguelike"), ("Inscryption", "Board & deck roguelike"),
+             ("Dicey Dungeons", "Board & deck roguelike"), ("Luck be a Landlord", "Board & deck roguelike"), ("Loop Hero", "Board & deck roguelike"),
+             ("Monster Train 2", "Board & deck roguelike"), ("Backpack Battles", "Board & deck roguelike")]:
+    Q.append((q, "en", "US", g, 1))
+for q, g in [("8番出口 実況", "Horror"), ("Mouthwashing 実況", "Horror"), ("Dredge 実況", "Horror"), ("スターデューバレー 実況", "Cozy & casual"),
+             ("シルクソング 実況", "2D platformer"), ("Balatro 実況", "Board & deck roguelike"), ("スレイザスパイア 実況", "Board & deck roguelike"),
+             ("Inscryption 実況", "Board & deck roguelike")]:
+    Q.append((q, "ja", "JP", g, 1))
+for q, g, lang in [("8号出口 实况", "Horror", "zh-Hans"), ("星露谷物语 实况", "Cozy & casual", "zh-Hans"), ("丝之歌 实况", "2D platformer", "zh-Hans"),
+                   ("小丑牌 实况", "Board & deck roguelike", "zh-Hans"), ("小丑牌 遊戲", "Board & deck roguelike", "zh-Hant"),
+                   ("杀戮尖塔2", "Board & deck roguelike", "zh-Hans"), ("邪恶冥刻", "Board & deck roguelike", "zh-Hans")]:
     Q.append((q, lang, "TW", g, 1))
 
 
@@ -218,7 +240,7 @@ def cmd_videos():
     chans = sorted((json.loads(l) for l in open(CHANNELS)), key=lambda c: -c["subs"])
     have = {json.loads(l)["id"] for l in open(VIDEOS)} if os.path.exists(VIDEOS) else set()
     todo = [c for c in chans if c["subs"] >= MIN_SUBS and c["id"] not in have
-            and (not c["topics"] or any("game" in t.lower() for t in c["topics"]))]  # build.py drops non-gaming channels anyway
+            and (not c["topics"] or any(re.search(TOPIC_OK, t, re.I) for t in c["topics"]))]  # build drops off-topic channels anyway
     print(f"{len(todo)} channels for video stats ({len(have)} cached), quota used today {quota()}", flush=True)
     with open(VIDEOS, "a") as fh:
         for i, c in enumerate(todo, 1):
@@ -263,9 +285,12 @@ def cmd_descs(deep=False):
             vids[r["id"]] = [v["id"] for v in sorted(r["videos"], key=lambda v: v["date"], reverse=True)[:n_vid]]
     prev = {json.loads(l)["id"]: json.loads(l)["n"] for l in open(DESCS)} if os.path.exists(DESCS) else {}
     if deep:
-        sys.path.insert(0, os.path.dirname(__file__))
-        import build
-        no_mail = {r["id"][3:] for r in build.main(write=False) if r["id"].startswith("yt:") and not r["emails"]}
+        if NO_MAIL:
+            no_mail = NO_MAIL()
+        else:
+            sys.path.insert(0, os.path.dirname(__file__))
+            import build
+            no_mail = {r["id"][3:] for r in build.main(write=False) if r["id"].startswith("yt:") and not r["emails"]}
         todo = [(c, v) for c, v in vids.items() if c in no_mail and prev.get(c, 0) < len(v) and len(v) > 6]
     else:
         todo = [(c, v) for c, v in vids.items() if c not in prev]

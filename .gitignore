@@ -8,3 +8,4 @@ __pycache__/
 *.pyc
 dashboard_uae/*.json
 dashboard_creators/*.json
+dashboard_trainers/*.json

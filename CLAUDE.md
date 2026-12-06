@@ -76,3 +76,7 @@ field `trainer` = real id; dashboard_trainers/*.json gitignored):
   AE -> US -> CA -> GB; budgets AE 5 / US 40 / CA 10 / GB 15, TOTAL_CAP $70 across all four (spend.json per country).
   build.places(): website domain on 3+ listings = chain (Brand); listing merged into a YouTube row by site domain; id gmaps:<place id>;
   score size from review count, +4 phone; dashboard: UAE tab, platform "Google Maps", phone (+WhatsApp link for UAE).
+- Twitch (pipeline/creators/twitch.py, official Helix only): app access token = network secret for api.twitch.tv (Bearer, proxy-injected);
+  Client-Id (public) from env TWITCH_CLIENT_ID. games -> most-watched archive VODs last month per game (any/ja/zh) + live streams ->
+  users bios. Panels (About page) are not in Helix: manual, like YouTube About pages. Not yet run (token rejected 2026-12-06; user to redo).
+- Trainer dashboard data split: trainers.json (all but US Maps) + trainers_us.json (US Google Maps), empty fields dropped (16 MB file cap).

@@ -4,7 +4,7 @@
   python pipeline/trainers/contacts.py rescan   # re-check reachable sites where no email was found
   python pipeline/trainers/contacts.py mx       # mx.json: email domains that cannot receive mail are dropped by build.py
 """
-import importlib.util, json, os, sys
+import collections, importlib.util, json, os, re, sys, urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "creators"))
@@ -34,12 +34,16 @@ def urls():
             if m:
                 soc["coaching"] = m.group(0).rstrip(".,")
             out.update(u for u in [soc.get("linktree")] + tb.own_sites(c, foot, soc) if u)
+    sites = []
     for cc in ("AE", "US", "CA", "GB"):
         f = os.path.join(D, f"places_{cc}", "places_full.jsonl")
         for l in open(f) if os.path.exists(f) else []:
             u = json.loads(l).get("websiteUri", "")
             if u.startswith("http") and not cb.NOT_SITE.search(u):
-                out.add(u)
+                sites.append(u)
+    dom = lambda u: re.sub(r"^www\.", "", urllib.parse.urlsplit(u).netloc.lower())
+    n = collections.Counter(dom(u) for u in sites)
+    out.update(u for u in sites if n[dom(u)] < 3)  # chains (one domain on 3+ listings) are brands: not scanned
     for l in open(os.path.join(D, "podcasts.jsonl")) if os.path.exists(os.path.join(D, "podcasts.jsonl")) else []:
         p = json.loads(l)
         if p.get("link") and not cb.NOT_SITE.search(p["link"]):
@@ -47,15 +51,17 @@ def urls():
     return sorted(out)
 
 
-def run(todo, rows):
-    with ThreadPoolExecutor(12) as ex:
-        for fut in as_completed([ex.submit(cc.scan, u) for u in todo]):
-            r = fut.result()
-            if r["ok"] or r["url"] not in rows:
-                rows[r["url"]] = r
-    with open(OUT + ".tmp", "w") as fh:
-        fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values())
-    os.replace(OUT + ".tmp", OUT)
+def run(todo, rows, chunk=400):
+    with ThreadPoolExecutor(32) as ex:
+        for i in range(0, len(todo), chunk):  # checkpoint after each chunk so a long scan can resume
+            for fut in as_completed([ex.submit(cc.scan, u) for u in todo[i:i + chunk]]):
+                r = fut.result()
+                if r["ok"] or r["url"] not in rows:
+                    rows[r["url"]] = r
+            with open(OUT + ".tmp", "w") as fh:
+                fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values())
+            os.replace(OUT + ".tmp", OUT)
+            print(f"{min(i + chunk, len(todo))}/{len(todo)}", flush=True)
 
 
 def main(rescan=False):

@@ -416,7 +416,9 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
     render();
   }
 
-  fetch("trainers.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((rows) => {
+  const DEF = { handle: "", description: "", niches: [], emails: [], recent: [], links: {}, stats: {}, foundBy: [] };
+  const getJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  Promise.all([getJson("trainers.json"), getJson("trainers_us.json")]).then(([a, b]) => a.concat(b).map((f) => ({ ...DEF, ...f }))).then((rows) => {
     data = rows.map((f) => ({ ...f, _text: [f.name, f.handle, f.description, f.city || "", f.address || "", f.phone || "", f.market, f.type, ...f.niches, ...f.emails, ...f.recent, ...Object.values(f.links)].join(" ").toLowerCase() }));
     const kinds = counted(data.map((f) => f.type));
     const sel = $("#kind"); kinds.forEach(([v, n]) => { const o = document.createElement("option"); o.value = v; o.textContent = `${v} (${fmt(n)})`; sel.append(o); });

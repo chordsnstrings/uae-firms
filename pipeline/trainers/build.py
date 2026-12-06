@@ -302,8 +302,13 @@ def main(write=True):
         return rows
     os.makedirs(OUT, exist_ok=True)
     bad = re.compile(r"[�\x00-\x08\x0b\x0c\x0e-\x1f]")
-    with open(os.path.join(OUT, "trainers.json"), "w") as f:
-        f.write("[\n" + ",\n".join(bad.sub("", json.dumps(r, ensure_ascii=False, separators=(",", ":"))) for r in rows) + "\n]\n")
+    def slim(r):  # artifact files are capped at 16 MB: drop empty fields (the page fills defaults) and Maps tracking params
+        r = dict(r, url=re.sub(r"&g_mp=.*", "", r["url"])) if r["platform"] == "Google Maps" else r
+        return {k: v for k, v in r.items() if v is not False and v not in ("", None, [], {})}
+    us = lambda r: r["platform"] == "Google Maps" and r["market"] == "US"
+    for name, part in (("trainers.json", [r for r in rows if not us(r)]), ("trainers_us.json", [r for r in rows if us(r)])):
+        with open(os.path.join(OUT, name), "w") as f:
+            f.write("[\n" + ",\n".join(bad.sub("", json.dumps(slim(r), ensure_ascii=False, separators=(",", ":"))) for r in part) + "\n]\n")
     os.makedirs(os.path.join(ROOT, "data", "out"), exist_ok=True)
     with open(os.path.join(ROOT, "data", "out", "trainers.csv"), "w", newline="") as f:
         w = csv.writer(f)

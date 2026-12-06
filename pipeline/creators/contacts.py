@@ -70,6 +70,13 @@ def scan(url):
         return {"url": url, "ok": False, "emails": [], "social": {}}
     text = page
     m = CONTACT_LINK.search(page)
+    if not m and not build.emails_in(page.replace("&#64;", "@")):
+        root = re.match(r"https?://[^/]+", final)
+        for path in ("/contact", "/contact-us"):
+            _, p2 = get(root.group(0) + path, budget=12) if root else (None, None)
+            if p2 and len(p2) > 500:
+                text += " " + p2
+                break
     if m:
         href = m.group(1)
         if href.startswith("/"):

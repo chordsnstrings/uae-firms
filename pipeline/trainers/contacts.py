@@ -22,13 +22,22 @@ def trainers_build():
 
 
 def urls():
-    descs = {d["id"]: d for d in trainers_build().load("yt_descs.jsonl")}
+    tb = trainers_build()
+    descs = {d["id"]: d for d in tb.load("yt_descs.jsonl")}
     out = set()
     for l in open(os.path.join(D, "yt_channels.jsonl")):
         c = json.loads(l)
         if c["subs"] >= 1000:
-            soc = cb.socials(c["description"] + "\n" + cb.desc_footer(descs.get(c["id"]))[0])
-            out.update(u for u in [soc.get("linktree")] + cb.websites_in(c["description"])[:3] if u)
+            foot = cb.desc_footer(descs.get(c["id"]))[0]
+            soc = cb.socials(c["description"] + "\n" + foot)
+            m = tb.COACHING_LINK.search(c["description"] + "\n" + foot)
+            if m:
+                soc["coaching"] = m.group(0).rstrip(".,")
+            out.update(u for u in [soc.get("linktree")] + tb.own_sites(c, foot, soc) if u)
+    for l in open(os.path.join(D, "podcasts.jsonl")) if os.path.exists(os.path.join(D, "podcasts.jsonl")) else []:
+        p = json.loads(l)
+        if p.get("link") and not cb.NOT_SITE.search(p["link"]):
+            out.add(p["link"])
     return sorted(out)
 
 

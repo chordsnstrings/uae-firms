@@ -51,6 +51,17 @@ for q, g in [("online personal trainer", "Coaching"), ("certified personal train
 for q, g, region in [("personal trainer london", "Coaching", "GB"), ("gym tips uk", "Beginners", "GB"), ("personal trainer sydney", "Coaching", "AU"),
                      ("online coach canada fitness", "Coaching", "CA")]:
     Q.append((q, "en", region, g, 1))
+# round 3: trainer niches and formats not covered yet
+for q, g in [("personal trainer tips for clients", "Coaching"), ("coach cues exercise", "Form & technique"), ("exercise swaps", "Form & technique"),
+             ("best exercise for each muscle", "Hypertrophy"), ("biceps workout tips", "Hypertrophy"), ("triceps exercises gym", "Hypertrophy"),
+             ("hamstring exercises", "Hypertrophy"), ("lat pulldown form", "Form & technique"), ("hip thrust form", "Glutes & women's fitness"),
+             ("bench press form tips", "Form & technique"), ("squat mistakes", "Form & technique"), ("deadlift mistakes", "Form & technique"),
+             ("female personal trainer", "Glutes & women's fitness"), ("fitness coach for women over 40", "Over 40"), ("postpartum fitness coach", "Glutes & women's fitness"),
+             ("strength training over 50", "Over 40"), ("athletic performance coach", "Functional"), ("sports performance training", "Functional"),
+             ("gym workout split", "Hypertrophy"), ("progressive overload explained", "Hypertrophy"), ("online coaching client transformation", "Coaching"),
+             ("personal trainer vlog", "Coaching"), ("fitness instructor tips", "Coaching"), ("rehab exercises physio", "Mobility & rehab"),
+             ("pilates strength workout", "Functional")]:
+    Q.append((q, "en", "US", g, 1))
 yt.Q = Q
 
 

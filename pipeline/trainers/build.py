@@ -47,6 +47,80 @@ EN_OTHER = {"IE", "ZA", "IN", "PH", "SG", "MY", "NG", "KE", "AE", "PK", "JM", "M
 EN_WORDS = re.compile(r"\b(the|and|to|how|your|with|for|this|you|workout|exercise|best)\b", re.I)
 
 
+GENERIC = {"fitness", "coach", "coaching", "training", "trainer", "strength", "health", "official", "channel", "workout", "workouts", "muscle",
+           "nutrition", "life", "with", "team", "online", "personal", "academy", "performance", "physio", "therapy", "body", "lifting"}
+
+
+def own_sites(c, foot, soc):
+    """Websites to scan for an email: description links, footer links whose domain carries the creator's own name, coaching page."""
+    urls = cb.websites_in(c["description"])[:5]
+    toks = {t for t in re.findall(r"[a-z0-9]{4,}", (c["title"] + " " + c["handle"]).lower()) if t not in GENERIC}
+    for u in cb.websites_in(foot):
+        dom = re.sub(r"^https?://(www\.)?", "", u).split("/")[0].lower().replace("-", "")
+        if u not in urls and any(t in dom for t in toks):
+            urls.append(u)
+    if soc.get("coaching") and soc["coaching"] not in urls:
+        urls.append(soc["coaching"])
+    return urls[:7]
+
+
+POD_FIT = re.compile(r"trainer|coach|fitness|strength|bodybuild|powerlift|physique|glute|workout|muscle|lifting|\bgym\b|hypertroph|calisthenic|"
+                     r"kettlebell|crossfit|hyrox|mobility", re.I)
+POD_HOST_MAIL = re.compile(r"anchor\.fm|spotify|buzzsprout|libsyn|podbean|simplecast|megaphone|acast|omny|transistor|captivate|redcircle|iheart|"
+                           r"audioboom|spreaker|podcastics|riverside|pinecast|blubrry|soundcloud|podomatic|feedburner|art19|whooshkaa|podigee|ausha|"
+                           r"zencast|rss\.com|fireside|castos|podcastpage|hubhopper|substack|example", re.I)
+POD_MARKET = {"US": "US", "GB": "UK", "CA": "Canada", "AU": "Australia / NZ"}
+dom_of = lambda u: re.sub(r"^https?://(www\.)?", "", u or "").split("/")[0].lower()
+norm = lambda x: re.sub(r"[^a-z0-9]", "", (x or "").lower())
+
+
+def podcasts(rows, sites, mx):
+    """Attach each fitness podcast's owner email to the matching YouTube trainer, else list the podcast as its own prospect."""
+    by_dom, by_name, by_ig = {}, {}, {}
+    for r in rows:
+        for u in r.pop("_sites"):
+            if dom_of(u) and not cb.NOT_SITE.search(u):
+                by_dom.setdefault(dom_of(u), r)
+        if len(norm(r["name"])) >= 5:
+            by_name.setdefault(norm(r["name"]), r)
+        if r["links"].get("instagram"):
+            by_ig.setdefault(r["links"]["instagram"].lower().rstrip("/"), r)
+    out, cutoff = [], time.strftime("%Y-%m-%d", time.gmtime(time.time() - 540 * 86400))
+    for p in load("podcasts.jsonl"):
+        blob = " ".join([p["collectionName"], p["artistName"] or "", p["description"]])
+        if not p["ok"] or not POD_FIT.search(blob):
+            continue
+        site = sites.get(p["link"] or "", {})
+        mails = [e for e in p["emails"] + site.get("emails", []) if not POD_HOST_MAIL.search(e) and not PLATFORM_MAIL.search(e.split("@")[1])
+                 and mx.get(e.split("@")[1].lower(), True)]
+        soc = dict(p["social"])
+        for k, v in site.get("social", {}).items():
+            soc.setdefault(k, v)
+        hit = (by_dom.get(dom_of(p["link"])) or by_name.get(norm(p["artistName"])) or by_name.get(norm(p["ownerName"]))
+               or by_ig.get((soc.get("instagram") or "-").lower().rstrip("/")))
+        if hit:
+            hit["emails"] += [e for e in mails if e not in hit["emails"]]
+            hit["links"].setdefault("podcast", p["collectionViewUrl"])
+            hit["podcast"] = p["collectionName"]
+            continue
+        if (p["releaseDate"] or "")[:10] < cutoff or (p["trackCount"] or 0) < 10:
+            continue
+        if p["link"] and not cb.NOT_SITE.search(p["link"]):
+            soc.setdefault("website", p["link"])
+        soc["podcast"] = p["collectionViewUrl"]
+        kind = next((k for k, rx in TYPES[1:] if rx.search(blob)), "Fitness creator") if not TYPES[0][1].search(p["collectionName"] + " " + p["description"][:300]) \
+            else "Physio / medical"
+        mk = p["markets"][0] if p["markets"] else ""
+        out.append({"id": f"pod:{p['collectionId']}", "platform": "Podcast", "name": p["collectionName"], "handle": p["artistName"] or "",
+                    "url": p["collectionViewUrl"], "followers": None, "episodes": p["trackCount"], "totalViews": None, "videos": None,
+                    "country": mk, "market": POD_MARKET.get(mk, "Other English"), "description": p["description"], "type": kind,
+                    "niches": [g for g in NICHES if len(re.findall(NICHES[g], blob, re.I)) >= 2][:3], "stats": {},
+                    "lastActive": (p["releaseDate"] or "")[:10], "demoShare": None,
+                    "coaching": bool(COACHING_LINK.search(p["description"]) or re.search(r"online coaching|1:1 coaching|coaching program", blob, re.I)),
+                    "recent": p["recent"][:8], "emails": mails[:4], "links": soc, "foundBy": []})
+    return out
+
+
 def load(name):
     p = os.path.join(D, name)
     return [json.loads(l) for l in open(p)] if os.path.exists(p) else []
@@ -88,7 +162,10 @@ def score(r):
     t = {"Personal trainer / coach": 30, "Physio / medical": 18, "Fitness creator": 12, "Nutrition coach": 5}.get(r["type"], 0)
     st = r["stats"]
     f = r["followers"]
-    size = 4 if f < 5000 else 10 if f < 30000 else 15 if f <= 600000 else 10 if f <= 2000000 else 6
+    if f is None:  # podcast: no audience size published; episodes as a proxy for an established show
+        size = 10 if (r.get("episodes") or 0) >= 50 else 6 if (r.get("episodes") or 0) >= 20 else 3
+    else:
+        size = 4 if f < 5000 else 10 if f < 30000 else 15 if f <= 600000 else 10 if f <= 2000000 else 6
     active = 8 if r["lastActive"] >= time.strftime("%Y-%m-%d", time.gmtime(time.time() - 60 * 86400)) else \
         4 if r["lastActive"] >= time.strftime("%Y-%m-%d", time.gmtime(time.time() - 182 * 86400)) else 0
     s = (t + 20 * min(1, (st.get("shortsShare") or 0) / 0.5) + 15 * min(1, (r["demoShare"] or 0) / 0.5) + size + active
@@ -134,22 +211,24 @@ def main(write=True):
         coach = COACHING_LINK.search(c["description"] + "\n" + foot)
         if coach:
             soc["coaching"] = coach.group(0).rstrip(".,")
+        scan_urls = [soc.get("linktree")] + own_sites(c, foot, soc)
         soc["youtube"] = "https://youtube.com/" + (c["handle"] if c["handle"].startswith("@") else "channel/" + c["id"])
         mails = cb.emails_in(c["description"])
         mails += [e for e in cb.emails_in(foot + "\n" + biz) if e not in mails]
-        for u in [soc.get("linktree")] + sites_here:
+        for u in scan_urls:
             s = sites.get(u or "", {})
             mails += [e for e in s.get("emails", []) if e not in mails]
             for k, v in s.get("social", {}).items():
                 soc.setdefault(k, v)
         mails = [e for e in mails if mx.get(e.split("@")[1].lower(), True) and not PLATFORM_MAIL.search(e.split("@")[1])]
-        rows.append({"id": "yt:" + c["id"], "name": c["title"], "handle": c["handle"], "url": soc["youtube"], "followers": c["subs"],
+        rows.append({"id": "yt:" + c["id"], "platform": "YouTube", "_sites": [u for u in scan_urls if u], "name": c["title"], "handle": c["handle"], "url": soc["youtube"], "followers": c["subs"],
                      "totalViews": c["views"], "videos": c["videos"], "country": c["country"], "market": market_of(c, titles),
                      "description": c["description"][:700], "type": kind, "niches": niches, "stats": stats, "lastActive": last,
                      "demoShare": round(sum(bool(EXERCISE.search(v["title"])) for v in vids) / len(vids), 2) if vids else None,
                      "coaching": bool(coach or re.search(r"online coaching|1:1 coaching|apply (for|to) coaching|coaching program", own, re.I)),
                      "recent": [v["title"] for v in vids[:8]], "emails": mails[:4], "links": soc,
                      "foundBy": [g for g, _ in hints.get(c["id"], Counter()).most_common(3)]})
+    rows += podcasts(rows, sites, mx)
     shared = Counter((k, v.lower().rstrip("/")) for r in rows for k, v in r["links"].items() if k in ("x", "instagram", "tiktok", "discord", "coaching"))
     for r in rows:
         r["links"] = {k: v for k, v in r["links"].items() if shared.get((k, v.lower().rstrip("/")), 0) < 4}
@@ -164,16 +243,17 @@ def main(write=True):
     os.makedirs(os.path.join(ROOT, "data", "out"), exist_ok=True)
     with open(os.path.join(ROOT, "data", "out", "trainers.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["name", "score", "type", "market", "country", "followers", "median_views", "shorts_share", "demo_share", "uploads_per_month",
+        w.writerow(["name", "platform", "score", "type", "market", "country", "followers", "median_views", "shorts_share", "demo_share", "uploads_per_month",
                     "last_upload", "niches", "coaching", "emails", "instagram", "tiktok", "x", "website", "linktree", "coaching_link", "youtube"])
         for r in rows:
             L, S = r["links"], r["stats"]
-            w.writerow([r["name"], r["score"], r["type"], r["market"], r["country"], r["followers"], S.get("medianViews"), S.get("shortsShare"),
+            w.writerow([r["name"], r["platform"], r["score"], r["type"], r["market"], r["country"], r["followers"], S.get("medianViews"), S.get("shortsShare"),
                         r["demoShare"], S.get("uploadsPerMonth"), r["lastActive"], "; ".join(r["niches"]), r["coaching"], "; ".join(r["emails"]),
                         L.get("instagram", ""), L.get("tiktok", ""), L.get("x", ""), L.get("website", ""), L.get("linktree", ""), L.get("coaching", ""), r["url"]])
     k = [r for r in rows if r["type"] != "Brand / gym / media"]
     print(f"{len(rows):,} trainers/fitness creators | email {sum(bool(r['emails']) for r in k):,} | instagram {sum(bool(r['links'].get('instagram')) for r in k):,} | "
           f"tiktok {sum(bool(r['links'].get('tiktok')) for r in k):,}")
+    print("by platform:", Counter(r["platform"] for r in rows).most_common(), "| podcasts matched to YouTube:", sum(bool(r.get("podcast")) for r in rows))
     print("by type:", Counter(r["type"] for r in rows).most_common())
     print("by market:", Counter(r["market"] for r in rows).most_common())
     print("score >= 70:", sum(r["score"] >= 70 for r in rows), "| with email:", sum(r["score"] >= 70 and bool(r["emails"]) for r in rows))

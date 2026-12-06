@@ -66,3 +66,8 @@ field `trainer` = real id; dashboard_trainers/*.json gitignored):
 - build.py: type (trainer/coach, physio, nutrition, fitness creator, brand/gym/media), niches, Shorts share, exercise-demo share,
   coaching links; score = trainer + Shorts + demos + 5k-600k subs + active + email/IG + coaching + EN market. Pitch (email + DM)
   generated in the page from facts on musclit.com only, link with utm_source=outreach&utm_medium=email|dm&utm_campaign=trainers.
+- More emails: podcasts.py = Apple Podcasts search API (30 terms x US/GB/CA/AU, free, ~20 calls/min) + RSS <itunes:owner> email;
+  build.podcasts() attaches to the YouTube trainer by site domain / name / Instagram, else a Podcast row (followers None, episodes,
+  active <=18 months, >=10 episodes); host-platform masked emails (anchor.fm etc.) and course-platform inboxes dropped.
+  own_sites(): description links + footer links whose domain holds the creator's own name + coaching page; contacts.scan tries
+  /contact and /contact-us when the homepage has no email or contact link.

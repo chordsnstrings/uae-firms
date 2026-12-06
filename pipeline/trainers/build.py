@@ -18,9 +18,9 @@ OUT = os.path.join(ROOT, "dashboard_trainers")
 TOPIC_OK = re.compile(r"fitness|health|sport|lifestyle|bodybuilding|food", re.I)
 FIT_WORDS = re.compile(r"personal trainer|\bPT\b|coach|fitness|workout|\bgym\b|exercise|training|bodybuild|powerlift|calisthenic|hypertroph|strength|"
                        r"mobility|physio|kettlebell|glute|squat|deadlift|muscle", re.I)
-TYPES = [("Brand / gym / media", re.compile(r"\bofficial\b|supplement co|apparel|magazine|gymshark|myprotein|planet fitness|anytime fitness|equinox|"
-                                           r"\bpodcast\b|\bnews\b|\bLLC\b|\bInc\b", re.I)),
-         ("Physio / mobility", re.compile(r"physio|physical therap|\bDPT\b|chiropract|osteopath|kinesiolog|rehab specialist", re.I)),
+BRAND = re.compile(r"supplements?\b|nutrition co|apparel|clothing|magazine|gymshark|myprotein|planet fitness|anytime fitness|"
+                   r"equinox|\bpodcast\b|\bnews\b|\bLLC\b|\bInc\b|\bTV\b|\bshow\b", re.I)  # channel title only: bios mention podcasts and LLCs
+TYPES = [("Physio / medical", re.compile(r"physio|physical therap|\bDPT\b|chiropract|osteopath|kinesiolog|rehab specialist|^Dr\.? |\bM\.?D\.?\b", re.I)),
          ("Nutrition coach", re.compile(r"dietitian|nutritionist|\bRDN?\b", re.I)),
          ("Personal trainer / coach", re.compile(r"personal trainer|\bPT\b|\bcoach|certified|NASM|ISSA|\bACE\b|CSCS|NSCA|ACSM|CIMSPA|\bREPs\b|level 3|"
                                                  r"online training|1:1|1-on-1|one[- ]on[- ]one|\bclients?\b|trainer", re.I))]
@@ -38,6 +38,10 @@ EXERCISE = re.compile(r"squat|deadlift|\bbench|press\b|\brows?\b|curls?\b|lunge|
                       r"extension|pulldown|\bRDL|step-?ups?|kickback|plank|shrug|calf raise|leg press|pullover|face pull", re.I)
 COACHING_LINK = re.compile(r"https?://[^\s\"'<>)]*(stan\.store|trainerize|truecoach|everfit|kahunas|pthub|exercise\.com|calendly|typeform|forms\.gle|"
                            r"tally\.so|/apply|/coaching|coaching\.|onlinecoaching)[^\s\"'<>)]*", re.I)
+# support inboxes of course / coaching / link platforms found on trainers' pages, not the trainer's own address
+PLATFORM_MAIL = re.compile(r"(^|\.)(skool|playbookapp|trainerize|truecoach|everfit|kajabi|teachable|thinkific|stan|gumroad|shopify|squarespace|wix|"
+                           r"linktr|beacons|patreon|mailchimp|apple|google|youtube|instagram|calendly|typeform|podia|circle|mighty(networks)?|"
+                           r"exercise|hubspot|zendesk|klaviyo)\.", re.I)
 EN_MARKET = {"US": "US", "GB": "UK", "CA": "Canada", "AU": "Australia / NZ", "NZ": "Australia / NZ"}
 EN_OTHER = {"IE", "ZA", "IN", "PH", "SG", "MY", "NG", "KE", "AE", "PK", "JM", "MT"}
 EN_WORDS = re.compile(r"\b(the|and|to|how|your|with|for|this|you|workout|exercise|best)\b", re.I)
@@ -81,7 +85,7 @@ def video_stats(vids):
 
 
 def score(r):
-    t = {"Personal trainer / coach": 30, "Physio / mobility": 18, "Fitness creator": 12, "Nutrition coach": 5}.get(r["type"], 0)
+    t = {"Personal trainer / coach": 30, "Physio / medical": 18, "Fitness creator": 12, "Nutrition coach": 5}.get(r["type"], 0)
     st = r["stats"]
     f = r["followers"]
     size = 4 if f < 5000 else 10 if f < 30000 else 15 if f <= 600000 else 10 if f <= 2000000 else 6
@@ -113,7 +117,9 @@ def main(write=True):
         own = " ".join([c["title"], c["description"], c["keywords"]])
         if len(FIT_WORDS.findall(own + " " + titles)) < 4:
             continue
-        kind = next((k for k, rx in TYPES if rx.search(own)), "Fitness creator")
+        head = c["title"] + " " + c["description"][:300]  # physio/medical only when it leads the bio; trainers often mention a kinesiology degree later
+        kind = ("Brand / gym / media" if BRAND.search(c["title"]) else "Physio / medical" if TYPES[0][1].search(head)
+                else next((k for k, rx in TYPES[1:] if rx.search(own)), "Fitness creator"))
         blob = own + " " + titles + " " + " ".join(t for v in vids for t in v.get("tags", []))
         niches = sorted(NICHES, key=lambda g: -len(re.findall(NICHES[g], blob, re.I)))
         niches = [g for g in niches if len(re.findall(NICHES[g], blob, re.I)) >= 3][:3]
@@ -136,7 +142,7 @@ def main(write=True):
             mails += [e for e in s.get("emails", []) if e not in mails]
             for k, v in s.get("social", {}).items():
                 soc.setdefault(k, v)
-        mails = [e for e in mails if mx.get(e.split("@")[1].lower(), True)]
+        mails = [e for e in mails if mx.get(e.split("@")[1].lower(), True) and not PLATFORM_MAIL.search(e.split("@")[1])]
         rows.append({"id": "yt:" + c["id"], "name": c["title"], "handle": c["handle"], "url": soc["youtube"], "followers": c["subs"],
                      "totalViews": c["views"], "videos": c["videos"], "country": c["country"], "market": market_of(c, titles),
                      "description": c["description"][:700], "type": kind, "niches": niches, "stats": stats, "lastActive": last,

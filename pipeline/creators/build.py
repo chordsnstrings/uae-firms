@@ -130,7 +130,8 @@ def desc_footer(d):
     return foot, biz
 
 
-OBFUSCATED = [(re.compile(r"＠|\s*[\[(（【<]\s*(?:at|アット|@|＠)\s*[\])）】>]\s*", re.I), "@"),
+OBFUSCATED = [(re.compile(r"\\u0040|\\x40", re.I), "@"), (re.compile(r"\\u00[0-9a-f]{2}|\\[nrt]", re.I), " "),  # JSON-escaped page text
+              (re.compile(r"＠|\s*[\[(（【<]\s*(?:at|アット|@|＠)\s*[\])）】>]\s*", re.I), "@"),
               (re.compile(r"\s*[\[(（【<]\s*(?:dot|ドット)\s*[\])）】>]\s*", re.I), "."),
               (re.compile(r"(?<=[A-Za-z0-9._%+-])\s?[★☆◆◇●○■□]\s?(?=[A-Za-z0-9-]+\.[A-Za-z]{2,})"), "@"),  # "name★gmail.com (★を@に)"
               (re.compile(r"\b([A-Za-z0-9._%+-]{3,}) at ([A-Za-z0-9-]+) dot (com|net|org|jp|co|tv|gg|io|me)\b", re.I), r"\1@\2.\3")]

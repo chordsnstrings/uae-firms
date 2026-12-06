@@ -64,8 +64,13 @@ def own_sites(c, foot, soc):
     return urls[:7]
 
 
-POD_FIT = re.compile(r"trainer|coach|fitness|strength|bodybuild|powerlift|physique|glute|workout|muscle|lifting|\bgym\b|hypertroph|calisthenic|"
-                     r"kettlebell|crossfit|hyrox|mobility", re.I)
+# training words (not bare "coach"/"fitness": life coaches and diet shows use those); a podcast needs 2+ hits
+POD_FIT = re.compile(r"personal train|\btrainers?\b|strength|bodybuild|powerlift|physique|glute|workout|muscle|lifting|\bgym\b|hypertroph|"
+                     r"calisthenic|kettlebell|crossfit|hyrox|exercise|\bS&C\b|conditioning|athlet", re.I)
+POD_TRAINER = re.compile(r"personal trainer|strength coach|fitness coach|\bPT\b|\btrainer\b|S&C|CSCS|NASM|ISSA|online coaching|coach(ing)? (for|to) (lifters|athletes|women)", re.I)
+POD_NETWORK = re.compile(r"iheart|wondery|audacy|podcastone|siriusxm|\bnetwork\b|\bmedia\b|\bradio\b|studios|howstuffworks|\bnpr\b|\bbbc\b|\bcbc\b", re.I)
+POD_BRAND = re.compile(r"supplements?\b|nutrition co|apparel|clothing|magazine|gymshark|myprotein|planet fitness|anytime fitness|equinox|\bnews\b", re.I)
+POD_LANG = {"en-us": "US", "en-gb": "UK", "en-uk": "UK", "en-au": "Australia / NZ", "en-nz": "Australia / NZ", "en-ca": "Canada"}
 POD_HOST_MAIL = re.compile(r"anchor\.fm|spotify|buzzsprout|libsyn|podbean|simplecast|megaphone|acast|omny|transistor|captivate|redcircle|iheart|"
                            r"audioboom|spreaker|podcastics|riverside|pinecast|blubrry|soundcloud|podomatic|feedburner|art19|whooshkaa|podigee|ausha|"
                            r"zencast|rss\.com|fireside|castos|podcastpage|hubhopper|substack|example", re.I)
@@ -88,7 +93,7 @@ def podcasts(rows, sites, mx):
     out, cutoff = [], time.strftime("%Y-%m-%d", time.gmtime(time.time() - 540 * 86400))
     for p in load("podcasts.jsonl"):
         blob = " ".join([p["collectionName"], p["artistName"] or "", p["description"]])
-        if not p["ok"] or not POD_FIT.search(blob):
+        if not p["ok"] or len(POD_FIT.findall(blob)) < 2 or not (p.get("language") or "en").startswith("en"):
             continue
         site = sites.get(p["link"] or "", {})
         mails = [e for e in p["emails"] + site.get("emails", []) if not POD_HOST_MAIL.search(e) and not PLATFORM_MAIL.search(e.split("@")[1])
@@ -108,12 +113,14 @@ def podcasts(rows, sites, mx):
         if p["link"] and not cb.NOT_SITE.search(p["link"]):
             soc.setdefault("website", p["link"])
         soc["podcast"] = p["collectionViewUrl"]
-        kind = next((k for k, rx in TYPES[1:] if rx.search(blob)), "Fitness creator") if not TYPES[0][1].search(p["collectionName"] + " " + p["description"][:300]) \
-            else "Physio / medical"
-        mk = p["markets"][0] if p["markets"] else ""
+        kind = ("Brand / gym / media" if POD_NETWORK.search(p["artistName"] or "") or POD_BRAND.search(p["collectionName"])
+                else "Physio / medical" if TYPES[0][1].search(p["collectionName"] + " " + p["description"][:300])
+                else "Nutrition coach" if TYPES[1][1].search(blob) else "Personal trainer / coach" if POD_TRAINER.search(blob) else "Fitness creator")
+        lang = (p.get("language") or "").lower()
+        mk = {"US": "US", "UK": "GB", "Canada": "CA", "Australia / NZ": "AU"}.get(POD_LANG.get(lang, ""), "")
         out.append({"id": f"pod:{p['collectionId']}", "platform": "Podcast", "name": p["collectionName"], "handle": p["artistName"] or "",
                     "url": p["collectionViewUrl"], "followers": None, "episodes": p["trackCount"], "totalViews": None, "videos": None,
-                    "country": mk, "market": POD_MARKET.get(mk, "Other English"), "description": p["description"], "type": kind,
+                    "country": mk, "market": POD_LANG.get(lang, "Other English"), "description": p["description"], "type": kind,
                     "niches": [g for g in NICHES if len(re.findall(NICHES[g], blob, re.I)) >= 2][:3], "stats": {},
                     "lastActive": (p["releaseDate"] or "")[:10], "demoShare": None,
                     "coaching": bool(COACHING_LINK.search(p["description"]) or re.search(r"online coaching|1:1 coaching|coaching program", blob, re.I)),

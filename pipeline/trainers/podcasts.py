@@ -69,7 +69,7 @@ def feed(p):
     if link and not link.startswith("http"):
         link = "https://" + link
     mails = cb.emails_in(tag(owner.group(1), "itunes:email") if owner else "") + cb.emails_in(desc)
-    return dict(p, ok=bool(xml), ownerName=tag(owner.group(1), "itunes:name") if owner else "", emails=list(dict.fromkeys(mails))[:4],
+    return dict(p, ok=bool(xml), language=tag(head, "language").lower()[:10], ownerName=tag(owner.group(1), "itunes:name") if owner else "", emails=list(dict.fromkeys(mails))[:4],
                 link=link, description=re.sub(r"\s+", " ", desc)[:700], recent=[tag(i, "title") for i in items], social=cb.socials(desc))
 
 

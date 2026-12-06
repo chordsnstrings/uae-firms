@@ -34,6 +34,12 @@ def urls():
             if m:
                 soc["coaching"] = m.group(0).rstrip(".,")
             out.update(u for u in [soc.get("linktree")] + tb.own_sites(c, foot, soc) if u)
+    for cc in ("AE", "US", "CA", "GB"):
+        f = os.path.join(D, f"places_{cc}", "places_full.jsonl")
+        for l in open(f) if os.path.exists(f) else []:
+            u = json.loads(l).get("websiteUri", "")
+            if u.startswith("http") and not cb.NOT_SITE.search(u):
+                out.add(u)
     for l in open(os.path.join(D, "podcasts.jsonl")) if os.path.exists(os.path.join(D, "podcasts.jsonl")) else []:
         p = json.loads(l)
         if p.get("link") and not cb.NOT_SITE.search(p["link"]):

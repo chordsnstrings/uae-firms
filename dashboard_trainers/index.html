@@ -122,13 +122,14 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   <div class="top">
     <div>
       <h1>Trainer Prospects</h1>
-      <p class="sub">Personal trainers and fitness coaches on YouTube and fitness podcasts, for Musclit outreach. Each comes with their email, Instagram, TikTok and site where public, and a pitch ready to copy.</p>
+      <p class="sub">Personal trainers and fitness coaches on YouTube, fitness podcasts and Google Maps, for Musclit outreach. Each comes with their email, Instagram, TikTok and site where public, and a pitch ready to copy.</p>
     </div>
     <div class="tabs" role="group" aria-label="Market" id="market">
       <button type="button" data-m="" aria-pressed="true">All</button>
       <button type="button" data-m="US" aria-pressed="false">US</button>
       <button type="button" data-m="UK" aria-pressed="false">UK</button>
       <button type="button" data-m="Canada" aria-pressed="false">Canada</button>
+      <button type="button" data-m="UAE" aria-pressed="false">UAE</button>
       <button type="button" data-m="Australia / NZ" aria-pressed="false">Australia / NZ</button>
       <button type="button" data-m="Other English" aria-pressed="false">Other English</button>
       <button type="button" data-m="Non-English" aria-pressed="false">Non-English</button>
@@ -141,7 +142,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   </section>
   <section class="filters" aria-label="Filters">
     <label class="f search">Search<input id="q" type="search" placeholder="Name, email, handle, video title…"></label>
-    <label class="f">Platform<select id="platform"><option value="">YouTube + podcasts</option><option value="YouTube">YouTube</option><option value="Podcast">Podcasts</option></select></label>
+    <label class="f">Platform<select id="platform"><option value="">All platforms</option><option value="YouTube">YouTube</option><option value="Podcast">Podcasts</option><option value="Google Maps">Local (Google Maps)</option></select></label>
     <label class="f">Kind<select id="kind"><option value="">All kinds</option></select></label>
     <label class="f">Subscribers<select id="min"><option value="1000">1,000+</option><option value="5000" selected>5,000+</option><option value="20000">20,000+</option><option value="100000">100,000+</option></select></label>
     <label class="f">Outreach<select id="status"><option value="">Any stage</option><option value="todo">Not contacted</option><option value="find">Find a contact first</option><option value="done">Contacted (any stage)</option><option value="contacted">Waiting for reply</option><option value="replied">Replied</option><option value="tried">Tried Musclit</option><option value="customer">Paying customer</option><option value="declined">Declined</option></select></label>
@@ -160,7 +161,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   <div class="count" id="count"></div>
   <div class="list" id="list"><div class="empty">Loading trainers…</div></div>
   <button class="load" id="loadMore" type="button" hidden>Show 50 more</button>
-  <footer>Score 0–100 rewards a trainer or coach who already posts Shorts and exercise demos, has 5k–600k subscribers, posted recently, sells coaching, can be reached and is in an English-speaking market. Numbers come from each channel's last 50 uploads. Emails and socials come from the channel description, the footer they paste under their videos, their own site or link page, and the owner email their podcast feed publishes. Podcasts don't publish audience size, so they show episode counts and ignore the subscriber filter. YouTube's "View email address" button on the About page needs a signed-in viewer, so it isn't collected. Instagram follower counts aren't available. The pitch link carries utm tags so visits from outreach show up in your analytics. Outreach stage, channel, notes and contacts you paste in are shared with everyone who can open this page.</footer>
+  <footer>Score 0–100 rewards a trainer or coach who already posts Shorts and exercise demos, has 5k–600k subscribers, posted recently, sells coaching, can be reached and is in an English-speaking market. Numbers come from each channel's last 50 uploads. Emails and socials come from the channel description, the footer they paste under their videos, their own site or link page, the owner email their podcast feed publishes, and for local trainers and gyms the Google Maps listing (phone, rating) plus their website. Chains with one website on 3+ listings count as brands. Podcasts don't publish audience size, so they show episode counts and ignore the subscriber filter. YouTube's "View email address" button on the About page needs a signed-in viewer, so it isn't collected. Instagram follower counts aren't available. The pitch link carries utm tags so visits from outreach show up in your analytics. Outreach stage, channel, notes and contacts you paste in are shared with everyone who can open this page.</footer>
 </div>
 
 <script>
@@ -178,7 +179,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   const LINKS = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["x", "X"], ["coaching", "Coaching page"], ["website", "Website"], ["linktree", "Link page"],
     ["podcast", "Podcast"], ["facebook", "Facebook"], ["twitch", "Twitch"], ["patreon", "Patreon"], ["discord", "Discord"], ["youtube", "YouTube"]];
   const STAGES = [["", "Not contacted"], ["contacted", "Contacted"], ["replied", "Replied"], ["tried", "Tried Musclit"], ["customer", "Paying customer"], ["declined", "Declined"]];
-  const VIA = ["Email", "Instagram DM", "TikTok DM", "X DM", "YouTube business email", "Other"];
+  const VIA = ["Email", "Instagram DM", "TikTok DM", "Phone / WhatsApp", "X DM", "YouTube business email", "Other"];
   const FOUND = [["email", "Business email", "name@example.com"], ["instagram", "Instagram", "@handle or link"], ["tiktok", "TikTok", "@handle or link"], ["other", "Other", "Website, phone, agent…"]];
   const SIXTY = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
   let data = [], view = [], shown = PAGE, db = null, user = null, me = null, market = "", niche = "", pendingApply = false;
@@ -187,7 +188,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   const stageLabel = (st) => (STAGES.find(([k]) => k === st) || ["", ""])[1];
   const isDone = (id) => stageOf(id) !== "";
   const foundOf = (id) => (marks.get(id) || {}).found || {};
-  const needsContact = (f) => !f.emails.length && !(f.links.instagram || f.links.tiktok || f.links.x) && !Object.values(foundOf(f.id)).some(Boolean);
+  const needsContact = (f) => !f.emails.length && !f.phone && !(f.links.instagram || f.links.tiktok || f.links.x) && !Object.values(foundOf(f.id)).some(Boolean);
   const aboutUrl = (f) => (f.platform === "YouTube" && safeUrl(f.url) ? safeUrl(f.url).replace(/\/$/, "") + "/about" : "");
   const handle = (u) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
   const at = (u) => "@" + handle(u).split("/").filter(Boolean).pop();
@@ -199,6 +200,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   const link = (medium) => `https://musclit.com/?utm_source=outreach&utm_medium=${medium}&utm_campaign=trainers`;
   function clip(f) {
     if (f.platform === "Podcast") return `your podcast "${f.name}"`;
+    if (f.platform === "Google Maps") return `${f.type === "Gym / studio" ? "your gym" : "your training business"}, ${f.name}${f.city ? ", in " + f.city : ""}`;
     const t = (f.recent || []).map((x) => x.replace(/#\S+/g, "").replace(/\s+/g, " ").trim()).find((x) => x.length > 8);
     return t ? `your video "${t.length > 70 ? t.slice(0, 67) + "…" : t}"` : "your channel";
   }
@@ -252,11 +254,13 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
       (f.demoShare || 0) >= 0.3 ? `<span class="chip">Exercise demos ${pct(f.demoShare)}</span>` : "",
       f.coaching ? `<span class="chip">Sells coaching</span>` : "", f.podcast ? `<span class="chip">Has a podcast</span>` : "",
       f.type === "Brand / gym / media" ? `<span class="chip w">Brand / media</span>` : ""].join("");
-    const meta = [f.followers == null ? `<b>${fmt(f.episodes)}</b> podcast episodes` : `<b>${short(f.followers)}</b> subscribers`, S.medianViews ? `<b>${short(S.medianViews)}</b> views/video` : "",
+    const meta = [f.platform === "Google Maps" ? `${f.rating ? "★" + f.rating + " · " : ""}<b>${fmt(f.reviews)}</b> Google reviews${f.city ? " · " + esc(f.city) : ""}`
+      : f.followers == null ? `<b>${fmt(f.episodes)}</b> podcast episodes` : `<b>${short(f.followers)}</b> subscribers`, S.medianViews ? `<b>${short(S.medianViews)}</b> views/video` : "",
       esc(f.type), esc(f.market + (f.country ? " (" + f.country + ")" : "")), f.lastActive ? (f.platform === "Podcast" ? "last episode " : "posted ") + esc(f.lastActive) : ""].filter(Boolean).join(" · ");
     const reach = [L.instagram ? `<span class="role">Instagram</span>${lineHtml(at(L.instagram))}` : fd.instagram ? `<span class="role">Instagram (found)</span>${lineHtml(fd.instagram)}` : "",
       L.tiktok ? `<span class="role">TikTok</span>${lineHtml(at(L.tiktok))}` : fd.tiktok ? `<span class="role">TikTok (found)</span>${lineHtml(fd.tiktok)}` : "",
-      !L.instagram && !L.tiktok && L.x ? `<span class="role">X</span>${lineHtml(at(L.x))}` : "", fd.other ? `<span class="role">Other (found)</span>${lineHtml(fd.other)}` : ""].join("");
+      !L.instagram && !L.tiktok && L.x ? `<span class="role">X</span>${lineHtml(at(L.x))}` : "",
+      f.phone ? `<span class="role">Phone${f.market === "UAE" ? ` · <a href="https://wa.me/${esc(f.phone.replace(/\D/g, ""))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</span>${lineHtml(f.phone)}` : "", fd.other ? `<span class="role">Other (found)</span>${lineHtml(fd.other)}` : ""].join("");
     const when = o.stageAt || o.at;
     let html = `<article class="row${done ? " is-done" : ""}" data-id="${esc(f.id)}">
       <button class="tick" type="button" aria-pressed="${done}" aria-label="${st && st !== "contacted" ? "Open outreach stage for " + esc(f.name) : "Mark " + esc(f.name) + " as contacted"}" ${db ? "" : "disabled"}>${tickSvg}</button>
@@ -264,8 +268,8 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
         ${st ? `<div class="status-line">${esc(stageLabel(st))}${o.via ? " via " + esc(o.via) : ""}${when ? " · " + esc(new Date(when).toLocaleDateString()) : ""}</div>` : ""}</div>
       <div class="contact">${mails.length ? lineHtml(mails[0]) + (mails.length > 1 ? `<span class="role">+${mails.length - 1} more</span>` : "") : `<span class="role">No email found</span>`}
         ${reach}${!mails.length && needsContact(f) && aboutUrl(f) ? `<a class="find" href="${esc(aboutUrl(f))}" target="_blank" rel="noopener">Find contact: About page → View email address</a>` : ""}</div>
-      <div class="links"><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">${f.platform === "Podcast" ? "Apple Podcasts" : "YouTube"}</a>
-        ${LINKS.filter(([k]) => safeUrl(L[k]) && k !== "youtube" && !(f.platform === "Podcast" && k === "podcast")).slice(0, 4).map(([k, l]) => `<a href="${esc(safeUrl(L[k]))}" target="_blank" rel="noopener">${l}</a>`).join("")}</div>
+      <div class="links"><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">${f.platform === "Podcast" ? "Apple Podcasts" : f.platform === "Google Maps" ? "Google Maps" : "YouTube"}</a>
+        ${LINKS.filter(([k]) => safeUrl(L[k]) && k !== "youtube" && k !== "maps" && !(f.platform === "Podcast" && k === "podcast")).slice(0, 4).map(([k, l]) => `<a href="${esc(safeUrl(L[k]))}" target="_blank" rel="noopener">${l}</a>`).join("")}</div>
       <button class="more-btn" type="button" aria-expanded="${open.has(f.id)}" aria-label="Details for ${esc(f.name)}">${open.has(f.id) ? "−" : "+"}</button>`;
     if (open.has(f.id)) html += detailHtml(f, o);
     return html + "</article>";
@@ -278,8 +282,9 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
       S.uploadsPerMonth != null ? [S.uploadsPerMonth, "uploads a month"] : null, S.engagement != null ? [pct(S.engagement), "likes + comments per view"] : null,
       S.paidShare ? [pct(S.paidShare), "marked paid promotion"] : null].filter(Boolean);
     return `<div class="detail"><div>
-      <h3>About</h3>${f.description ? `<p>${esc(f.description)}</p>` : `<p class="role">No description.</p>`}
-      <h3>${f.platform === "Podcast" ? "Latest episodes" : "Latest uploads"}</h3>${f.recent.length ? `<ul class="recent">${f.recent.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="role">None listed.</p>`}
+      ${f.platform === "Google Maps" ? `<h3>Listing</h3><dl class="kv"><dt>Address</dt><dd>${esc(f.address)}</dd>${f.phone ? `<dt>Phone</dt><dd>${lineHtml(f.phone)}</dd>` : ""}<dt>Rating</dt><dd>${f.rating ? "★" + esc(f.rating) + " from " : ""}${fmt(f.reviews)} Google reviews</dd></dl>`
+      : `<h3>About</h3>${f.description ? `<p>${esc(f.description)}</p>` : `<p class="role">No description.</p>`}
+      <h3>${f.platform === "Podcast" ? "Latest episodes" : "Latest uploads"}</h3>${f.recent.length ? `<ul class="recent">${f.recent.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="role">None listed.</p>`}`}
       <h3>Pitch</h3>
       <div class="pitchbox"><span class="role">Email</span><pre>${esc(pitchEmail(f))}</pre><div class="acts"><button class="btn" type="button" data-copy="${esc(pitchEmail(f))}">Copy email</button></div></div>
       <div class="pitchbox"><span class="role">Instagram / TikTok DM</span><pre>${esc(pitchDm(f))}</pre><div class="acts"><button class="btn ghost" type="button" data-copy="${esc(pitchDm(f))}">Copy DM</button></div></div>
@@ -296,7 +301,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
       <h3>Contacts you found</h3>
       <p class="role">${needsContact(f) ? (aboutUrl(f) ? `No public contact was found. <a href="${esc(aboutUrl(f))}" target="_blank" rel="noopener">Open their YouTube About page</a> and press "View email address" (you must be signed in to YouTube), or check their Instagram bio, then paste it here.` : "No public contact was found. Check the show notes or the host's Instagram bio, then paste it here.") : "Paste anything better you find, such as the business email behind YouTube's \"View email address\" button."} Saved for everyone who opens this page.</p>
       <div class="ofields">${FOUND.map(([k2, l, ph]) => `<label>${l}<input data-found="${id}" data-k="${k2}" value="${esc(fd[k2] || "")}" placeholder="${ph}" ${dis}></label>`).join("")}</div>
-      <dl class="kv"><dt>Found by searching</dt><dd>${esc((f.foundBy || []).join(", ") || "–")}</dd>${f.platform === "Podcast" ? `<dt>Episodes</dt><dd>${fmt(f.episodes)}</dd>` : `<dt>Videos</dt><dd>${fmt(f.videos)} · ${fmt(f.totalViews)} views in total</dd>`}</dl>
+      <dl class="kv"><dt>Found by searching</dt><dd>${esc((f.foundBy || []).join(", ") || "–")}</dd>${f.platform === "Podcast" ? `<dt>Episodes</dt><dd>${fmt(f.episodes)}</dd>` : f.platform === "Google Maps" ? "" : `<dt>Videos</dt><dd>${fmt(f.videos)} · ${fmt(f.totalViews)} views in total</dd>`}</dl>
       </div></div>`;
   }
 
@@ -412,7 +417,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   }
 
   fetch("trainers.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((rows) => {
-    data = rows.map((f) => ({ ...f, _text: [f.name, f.handle, f.description, f.market, f.type, ...f.niches, ...f.emails, ...f.recent, ...Object.values(f.links)].join(" ").toLowerCase() }));
+    data = rows.map((f) => ({ ...f, _text: [f.name, f.handle, f.description, f.city || "", f.address || "", f.phone || "", f.market, f.type, ...f.niches, ...f.emails, ...f.recent, ...Object.values(f.links)].join(" ").toLowerCase() }));
     const kinds = counted(data.map((f) => f.type));
     const sel = $("#kind"); kinds.forEach(([v, n]) => { const o = document.createElement("option"); o.value = v; o.textContent = `${v} (${fmt(n)})`; sel.append(o); });
     try { const m = localStorage.getItem("trainers-market"); if (m !== null && [...document.querySelectorAll("#market button")].some((b) => b.dataset.m === m)) { market = m; document.querySelectorAll("#market button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === m))); } } catch {}

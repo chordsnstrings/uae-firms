@@ -72,3 +72,7 @@ field `trainer` = real id; dashboard_trainers/*.json gitignored):
   active <=18 months, >=10 episodes); host-platform masked emails (anchor.fm etc.) and course-platform inboxes dropped.
   own_sites(): description links + footer links whose domain holds the creator's own name + coaching page; contacts.scan tries
   /contact and /contact-us when the homepage has no email or contact link.
+- Google Places (pipeline/trainers/places.py, same split/fetch as uae/places_crawl.py): query "personal trainer" per country
+  AE -> US -> CA -> GB; budgets AE 5 / US 40 / CA 10 / GB 15, TOTAL_CAP $70 across all four (spend.json per country).
+  build.places(): website domain on 3+ listings = chain (Brand); listing merged into a YouTube row by site domain; id gmaps:<place id>;
+  score size from review count, +4 phone; dashboard: UAE tab, platform "Google Maps", phone (+WhatsApp link for UAE).

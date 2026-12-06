@@ -128,6 +128,57 @@ def podcasts(rows, sites, mx):
     return out
 
 
+PLACE_MARKET = {"AE": "UAE", "US": "US", "CA": "Canada", "GB": "UK"}
+PT_NAME = re.compile(r"personal train|\bPT\b|\bcoach|trainer|training studio|private training|1[:-]?on[:-]?1|one on one", re.I)
+STUDIO_TYPES = {"gym", "fitness_center", "sports_club", "sports_complex"}
+OTHER_TYPES = {"yoga_studio", "spa", "educational_institution", "sports_school", "school", "dance_school", "massage", "physiotherapist"}
+
+
+def places(rows, sites, mx):
+    """Local trainers and studios from Google Places: phone + website, email/Instagram from the site; chains (one website
+    domain on 3+ listings) are marked as brands. A listing whose website is a YouTube trainer's site is merged into that row."""
+    by_dom = {}
+    for r in rows:
+        for u in r.get("_sites", []):
+            if dom_of(u) and not cb.NOT_SITE.search(u):
+                by_dom.setdefault(dom_of(u), r)
+    allp = []
+    for cc in PLACE_MARKET:
+        allp += [(cc, p) for p in load(f"places_{cc}/places_full.jsonl")]
+    chain = Counter(dom_of(p.get("websiteUri")) for _, p in allp if p.get("websiteUri") and not cb.NOT_SITE.search(p["websiteUri"]))
+    out = []
+    for cc, p in allp:
+        if p.get("businessStatus") not in (None, "OPERATIONAL"):
+            continue
+        web, name = p.get("websiteUri", ""), (p.get("displayName") or {}).get("text", "")
+        phone = p.get("internationalPhoneNumber") or p.get("nationalPhoneNumber") or ""
+        site = sites.get(web, {})
+        soc = cb.socials(web)  # some listings use their Instagram / Facebook page as the website
+        for k, v in site.get("social", {}).items():
+            soc.setdefault(k, v)
+        if web and not cb.NOT_SITE.search(web):
+            soc["website"] = web
+        soc["maps"] = p.get("googleMapsUri", "")
+        mails = [e for e in site.get("emails", []) if mx.get(e.split("@")[1].lower(), True) and not PLATFORM_MAIL.search(e.split("@")[1])]
+        hit = by_dom.get(dom_of(web)) if web and not cb.NOT_SITE.search(web) else None
+        if hit:
+            hit["emails"] += [e for e in mails if e not in hit["emails"]]
+            hit.setdefault("phone", phone)
+            continue
+        pt = p.get("primaryType")
+        kind = ("Brand / gym / media" if web and not cb.NOT_SITE.search(web) and chain[dom_of(web)] >= 3
+                else "Personal trainer / coach" if PT_NAME.search(name) or pt in ("sports_coaching", "health", "consultant", None)
+                else "Other fitness business" if pt in OTHER_TYPES else "Gym / studio")
+        city = next((c["longText"] for c in p.get("addressComponents", []) if "locality" in c.get("types", [])), "") or \
+            next((c["longText"] for c in p.get("addressComponents", []) if "administrative_area_level_1" in c.get("types", [])), "")
+        out.append({"id": "gmaps:" + p["id"], "platform": "Google Maps", "name": name, "handle": "", "url": p.get("googleMapsUri", ""),
+                    "followers": None, "reviews": p.get("userRatingCount") or 0, "rating": p.get("rating"), "phone": phone, "city": city,
+                    "address": p.get("formattedAddress", ""), "country": cc, "market": PLACE_MARKET[cc], "description": "",
+                    "type": kind, "niches": [], "stats": {}, "lastActive": "", "demoShare": None,
+                    "coaching": bool(PT_NAME.search(name)), "recent": [], "emails": mails[:4], "links": soc, "foundBy": []})
+    return out
+
+
 def load(name):
     p = os.path.join(D, name)
     return [json.loads(l) for l in open(p)] if os.path.exists(p) else []
@@ -169,7 +220,10 @@ def score(r):
     t = {"Personal trainer / coach": 30, "Physio / medical": 18, "Fitness creator": 12, "Nutrition coach": 5}.get(r["type"], 0)
     st = r["stats"]
     f = r["followers"]
-    if f is None:  # podcast: no audience size published; episodes as a proxy for an established show
+    if r["platform"] == "Google Maps":  # local listing: review count as the popularity proxy
+        n = r.get("reviews") or 0
+        size = 12 if n >= 200 else 9 if n >= 50 else 5 if n >= 10 else 1
+    elif f is None:  # podcast: no audience size published; episodes as a proxy for an established show
         size = 10 if (r.get("episodes") or 0) >= 50 else 6 if (r.get("episodes") or 0) >= 20 else 3
     else:
         size = 4 if f < 5000 else 10 if f < 30000 else 15 if f <= 600000 else 10 if f <= 2000000 else 6
@@ -177,7 +231,8 @@ def score(r):
         4 if r["lastActive"] >= time.strftime("%Y-%m-%d", time.gmtime(time.time() - 182 * 86400)) else 0
     s = (t + 20 * min(1, (st.get("shortsShare") or 0) / 0.5) + 15 * min(1, (r["demoShare"] or 0) / 0.5) + size + active
          + (8 if r["emails"] else 0) + (4 if r["links"].get("instagram") else 0) + (5 if r["coaching"] else 0)
-         + (5 if r["market"] in ("US", "UK", "Canada", "Australia / NZ") else 2 if r["market"] == "Other English" else 0))
+         + (5 if r["market"] in ("US", "UK", "Canada", "Australia / NZ", "UAE") else 2 if r["market"] == "Other English" else 0)
+         + (4 if r.get("phone") else 0))
     return min(100, round(s))
 
 
@@ -235,7 +290,9 @@ def main(write=True):
                      "coaching": bool(coach or re.search(r"online coaching|1:1 coaching|apply (for|to) coaching|coaching program", own, re.I)),
                      "recent": [v["title"] for v in vids[:8]], "emails": mails[:4], "links": soc,
                      "foundBy": [g for g, _ in hints.get(c["id"], Counter()).most_common(3)]})
-    rows += podcasts(rows, sites, mx)
+    yt_rows = list(rows)
+    rows += places(yt_rows, sites, mx)
+    rows += podcasts(yt_rows, sites, mx)
     shared = Counter((k, v.lower().rstrip("/")) for r in rows for k, v in r["links"].items() if k in ("x", "instagram", "tiktok", "discord", "coaching"))
     for r in rows:
         r["links"] = {k: v for k, v in r["links"].items() if shared.get((k, v.lower().rstrip("/")), 0) < 4}

@@ -451,7 +451,8 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
     render();
   }
 
-  fetch("creators.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((rows) => {
+  const getJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  Promise.all([getJson("creators.json"), getJson("creators_steam.json")]).then(([a, b]) => a.concat(b).sort((x, y) => y.score - x.score)).then((rows) => {
     data = rows.map((f) => ({ ...f, _text: [f.name, f.description, f.market, f.type, ...f.genres, ...f.emails, ...f.recent, ...(f.gamesCovered || []), ...(f.profiles || []).map((p) => p.name), ...Object.values(f.links)].join(" ").toLowerCase() }));
     fillSelect("#platform", counted(data.map((f) => f.platform)).map(([v, n]) => [v, `${v} (${fmt(n)})`]));
     fillSelect("#kind", counted(data.map((f) => f.type)).map(([v, n]) => [v, `${v} (${fmt(n)})`]));

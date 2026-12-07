@@ -79,4 +79,4 @@ field `trainer` = real id; dashboard_trainers/*.json gitignored):
 - Twitch (pipeline/creators/twitch.py, official Helix only): app access token = network secret for api.twitch.tv (Bearer, proxy-injected);
   Client-Id (public) from env TWITCH_CLIENT_ID. games -> most-watched archive VODs last month per game (any/ja/zh) + live streams ->
   users bios. Panels (About page) are not in Helix: manual, like YouTube About pages. Not yet run (token rejected 2026-12-06; user to redo).
-- Trainer dashboard data split: trainers.json (all but US Maps) + trainers_us.json (US Google Maps), empty fields dropped (16 MB file cap).
+- Dashboard data split (16 MB file cap): trainers.json + trainers_us.json (US Google Maps, empty fields dropped); creators.json (YouTube) + creators_steam.json (Steam curators).

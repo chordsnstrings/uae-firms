@@ -504,8 +504,10 @@ def main(write=True):
         r["score"] = score(r)
     rows.sort(key=lambda r: -r["score"])
     os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, "creators.json"), "w") as f:
-        f.write("[\n" + ",\n".join(bad.sub("", json.dumps(r, ensure_ascii=False, separators=(",", ":"))) for r in rows) + "\n]\n")
+    steam = lambda r: r["platform"] == "Steam curator"  # two files: artifact files are capped at 16 MB
+    for name, part in (("creators.json", [r for r in rows if not steam(r)]), ("creators_steam.json", [r for r in rows if steam(r)])):
+        with open(os.path.join(OUT, name), "w") as f:
+            f.write("[\n" + ",\n".join(bad.sub("", json.dumps(r, ensure_ascii=False, separators=(",", ":"))) for r in part) + "\n]\n")
     os.makedirs(os.path.join(ROOT, "data", "out"), exist_ok=True)
     with open(os.path.join(ROOT, "data", "out", "creators.csv"), "w", newline="") as f:
         w = csv.writer(f)

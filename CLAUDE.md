@@ -80,3 +80,6 @@ field `trainer` = real id; dashboard_trainers/*.json gitignored):
   Client-Id (public) from env TWITCH_CLIENT_ID. games -> most-watched archive VODs last month per game (any/ja/zh) + live streams ->
   users bios. Panels (About page) are not in Helix: manual, like YouTube About pages. Not yet run (token rejected 2026-12-06; user to redo).
 - Dashboard data split (16 MB file cap): trainers.json + trainers_us.json (US Google Maps, empty fields dropped); creators.json (YouTube) + creators_steam.json (Steam curators).
+- More streamer emails (no Twitch key): twitch.py `bios` reads og:description of twitch.tv/<login> (robots.txt allows) for every Twitch
+  link in the build, 2 threads + retries -> twitch_bios.jsonl; build merges bio emails/socials into the row; contacts.urls adds bio
+  linktree/sites. youtube.py round 5 = 48 searches with eventType=completed (past live streams) of genre games EN/JA/ZH (Q 6th item = params).

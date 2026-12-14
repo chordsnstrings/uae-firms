@@ -139,10 +139,29 @@ def quota(add=0):
     return q[today]
 
 
+# round 5: streamers - past live streams (eventType=completed) of games in the user's genres, one page each
+H, C, P, B, LIVE = "Horror", "Cozy & casual", "2D platformer", "Board & deck roguelike", {"eventType": "completed"}
+for q, g in [("Mouthwashing stream", H), ("Phasmophobia stream", H), ("Lethal Company stream", H), ("REPO game stream", H), ("Buckshot Roulette stream", H),
+             ("The Exit 8 stream", H), ("Content Warning stream", H), ("Iron Lung stream", H), ("Signalis stream", H), ("indie horror game stream", H),
+             ("Stardew Valley stream", C), ("Fields of Mistria stream", C), ("Palia stream", C), ("Coral Island stream", C), ("cozy games stream", C),
+             ("Tiny Glade stream", C), ("Celeste stream", P), ("Hollow Knight Silksong stream", P), ("Animal Well stream", P), ("Nine Sols stream", P),
+             ("Pizza Tower stream", P), ("Jump King stream", P), ("Getting Over It stream", P), ("Balatro stream", B), ("Slay the Spire 2 stream", B),
+             ("Inscryption stream", B), ("Monster Train 2 stream", B), ("Backpack Battles stream", B), ("Peglin stream", B), ("roguelike deckbuilder stream", B),
+             ("indie games live stream", H)]:
+    Q.append((q, "en", "US", g, 1, LIVE))
+for q, g in [("8番出口 配信", H), ("Phasmophobia 配信", H), ("リーサルカンパニー 配信", H), ("ホラーゲーム 配信", H), ("スターデューバレー 配信", C),
+             ("シルクソング 配信", P), ("Balatro 配信", B), ("スレイザスパイア2 配信", B), ("インディーゲーム 配信", C), ("REPO 配信", H)]:
+    Q.append((q, "ja", "JP", g, 1, LIVE))
+for q, g, lang, region in [("8号出口 直播", H, "zh-Hans", "TW"), ("恐怖游戏 直播", H, "zh-Hans", "TW"), ("星露谷物语 直播", C, "zh-Hans", "TW"),
+                           ("丝之歌 直播", P, "zh-Hans", "TW"), ("小丑牌 直播", B, "zh-Hans", "TW"), ("杀戮尖塔2 直播", B, "zh-Hans", "TW"),
+                           ("恐怖遊戲 直播", H, "zh-Hant", "TW")]:
+    Q.append((q, lang, region, g, 1, LIVE))
+
+
 def cmd_search():
     done = {(json.loads(l)["q"], json.loads(l)["page"]) for l in open(SEARCH)} if os.path.exists(SEARCH) else set()
     with open(SEARCH, "a") as fh:
-        for q, lang, region, genre, pages in Q:
+        for q, lang, region, genre, pages, *extra in Q:
             tok = ""
             for page in range(pages):
                 if (q, page) in done:
@@ -152,6 +171,7 @@ def cmd_search():
                     print("daily quota reached; run again tomorrow to continue"); return
                 params = {"part": "snippet", "type": "video", "q": q, "maxResults": 50, "relevanceLanguage": lang, "regionCode": region,
                           "publishedAfter": SINCE, "order": "relevance"}
+                params.update(*extra)  # e.g. {"eventType": "completed"}: past live streams only
                 if tok:
                     params["pageToken"] = tok
                 j = api("search", params); quota(100)

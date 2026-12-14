@@ -3,17 +3,19 @@
   TWITCH_CLIENT_ID=... python pipeline/creators/twitch.py games     # category ids for GAMES
   TWITCH_CLIENT_ID=... python pipeline/creators/twitch.py videos    # most-watched VODs of the last month + live streams -> streamers
   TWITCH_CLIENT_ID=... python pipeline/creators/twitch.py users     # bios (emails, links), partner/affiliate
+  python pipeline/creators/twitch.py bios      # no key: bio from the public channel page of every Twitch link we hold
 
 The app access token is a network secret the proxy adds to requests for api.twitch.tv (Bearer); the Client-Id (public) comes
 from env TWITCH_CLIENT_ID. Panels on a channel's About page (where most business emails sit) are not in the official API and are
 left for a manual look, like YouTube About pages.
 """
-import json, os, subprocess, sys, time, urllib.parse
+import html, json, os, re, subprocess, sys, time, urllib.parse
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 D = os.path.join(os.path.dirname(__file__), "..", "..", "data", "interim", "creators")
-GAMES_F, VODS_F, STREAMERS_F, USERS_F = (os.path.join(D, f) for f in ("twitch_games.json", "twitch_vods.jsonl", "twitch_streamers.jsonl", "twitch_users.jsonl"))
+GAMES_F, VODS_F, STREAMERS_F, USERS_F, BIOS_F = (os.path.join(D, f) for f in ("twitch_games.json", "twitch_vods.jsonl", "twitch_streamers.jsonl",
+                                                                                "twitch_users.jsonl", "twitch_bios.jsonl"))
 H, C, P, B = "Horror", "Cozy & casual", "2D platformer", "Board & deck roguelike"
 GAMES = {
     H: ["Phasmophobia", "Lethal Company", "Content Warning", "R.E.P.O.", "Mouthwashing", "The Mortuary Assistant", "The Exit 8", "Platform 8",
@@ -120,5 +122,45 @@ def cmd_users():
     print(f"{sum(1 for _ in open(USERS_F)):,} profiles")
 
 
+def bio(login):
+    """The channel page (allowed by twitch.tv/robots.txt) carries the streamer's bio as its meta description."""
+    for attempt in range(4):
+        try:
+            page = subprocess.run(["curl", "-sL", "--max-time", "40", "-A", "Mozilla/5.0 (creator contact finder)", "https://www.twitch.tv/" + login],
+                                  capture_output=True, text=True, timeout=50, errors="replace").stdout
+        except subprocess.TimeoutExpired:
+            page = ""
+        m = re.search(r'<meta property="og:description" content="([^"]*)"', page)
+        if m:
+            break
+        time.sleep(10 * (attempt + 1))
+    text = html.unescape(m.group(1)) if m else ""
+    text = re.sub(r"\s*[—-]?\s*[^—]*?\s*streams live on Twitch! Check out their videos, sign up to chat, and join their community\.\s*$", "", text).strip()
+    return {"login": login, "ok": bool(m), "bio": text}
+
+
+def cmd_bios():
+    sys.path.insert(0, os.path.dirname(__file__))
+    import build
+    logins = sorted({m.group(1).lower() for r in build.main(write=False)
+                     for m in [re.search(r"twitch\.tv/([A-Za-z0-9_]{3,25})", r["links"].get("twitch", ""))] if m} - {"videos", "directory", "settings"})
+    old = {b["login"]: b for b in map(json.loads, open(BIOS_F))} if os.path.exists(BIOS_F) else {}
+    have = {k for k, b in old.items() if b["ok"]}  # failed reads are retried
+    todo = [x for x in logins if x not in have]
+    print(f"{len(logins)} Twitch channels linked, {len(todo)} to read", flush=True)
+    with open(BIOS_F, "a") as fh, ThreadPoolExecutor(2) as ex:
+        for b in ex.map(bio, todo):
+            b.update(emails=build.emails_in(b["bio"]), social=build.socials(b["bio"]))
+            fh.write(json.dumps(b, ensure_ascii=False) + "\n"); fh.flush()
+    last = {}
+    for b in map(json.loads, open(BIOS_F)):
+        if b["ok"] or b["login"] not in last:
+            last[b["login"]] = b
+    with open(BIOS_F, "w") as fh:
+        fh.writelines(json.dumps(b, ensure_ascii=False) + "\n" for b in last.values())
+    rows = list(last.values())
+    print(f"{sum(r['ok'] for r in rows)} pages read, {sum(bool(r['bio']) for r in rows)} bios, {sum(bool(r['emails']) for r in rows)} with an email")
+
+
 if __name__ == "__main__":
-    {"games": cmd_games, "videos": cmd_videos, "users": cmd_users}[sys.argv[1]]()
+    {"games": cmd_games, "videos": cmd_videos, "users": cmd_users, "bios": cmd_bios}[sys.argv[1]]()

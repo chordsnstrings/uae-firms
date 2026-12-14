@@ -496,6 +496,14 @@ def main(write=True):
     for r in rows:
         r["emails"] = [e for e in r["emails"] if mx.get(e.split("@")[1].lower(), True)]
         r["links"] = {k: v for k, v in r["links"].items() if shared.get(lk(k, v), 0) < 4}
+    bios = {b["login"]: b for b in load("twitch_bios.jsonl")}  # twitch.py bios: public channel-page bio of linked streamers
+    for r in rows:
+        m = re.search(r"twitch\.tv/([A-Za-z0-9_]+)", r["links"].get("twitch", ""))
+        b = bios.get(m.group(1).lower()) if m else None
+        if b:
+            r["emails"] = list(dict.fromkeys(r["emails"] + [e for e in b["emails"] if mx.get(e.split("@")[1].lower(), True)]))
+            for k, v in b["social"].items():
+                r["links"].setdefault(k, v)
     rows = merge(rows)
     if not write:
         return rows

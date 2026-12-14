@@ -31,6 +31,10 @@ def urls():
             for u in [soc.get("linktree")] + build.websites_in(c["description"])[:3]:
                 if u:
                     out.add(u)
+    for b in build.load("twitch_bios.jsonl"):  # link-in-bio pages and sites named in Twitch bios
+        for u in [b["social"].get("linktree")] + build.websites_in(b["bio"])[:2]:
+            if u:
+                out.add(u)
     return sorted(out)
 
 

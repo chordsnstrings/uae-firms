@@ -30,6 +30,10 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   (5k req/month). Operational 822,871 business-type places (843,398 all Table A); +9,609 temp / 148,723 perm closed.
   `count_places.py emirates` (140 calls): Dubai has no admin-area place in Google, its locality is used; emirate sum 818,723
   (4,148 short of the country = places outside Dubai locality, e.g. Hatta, or between borders).
+- Real estate + spas (2026-12-15): user said "stop paid search" - NO paid Places calls without explicit OK. Free only:
+  counts (Aggregate API: real_estate_agency 11,746 / spa 8,442 operational) and IDs-only discovery via
+  `pipeline/trainers/places.py discover --project realestate|spa --type real_estate_agency|spa` (10,183 / 6,423 IDs, no names).
+  Names need Place Details Pro (5k free/month) - ask first. dubaipulse/dubailand (DLD brokers) block automation; Overpass mirrors down.
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
 doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):

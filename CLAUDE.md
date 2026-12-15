@@ -26,6 +26,8 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   on leaf rects, greedy, `--budget 95`. scrape_sites.py = websites (emails, phones, WhatsApp, services,
   free zones, approved auditor, FTA agent, networks). build.py = filters/categories/score ->
   dashboard_uae/uae_firms.json (gitignored) + data/out/uae_firms.csv.
+- UAE listing totals (2026-12-15): pipeline/uae/count_places.py = Places Aggregate API count, country region, free tier
+  (5k req/month). Operational 822,871 business-type places (843,398 all Table A); +9,609 temp / 148,723 perm closed.
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
 doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):

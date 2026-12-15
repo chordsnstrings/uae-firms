@@ -6,6 +6,7 @@ the 60-result maximum, using the free IDs-only field mask; then the leaf rectang
 
   python pipeline/trainers/places.py discover --country AE      # free
   python pipeline/trainers/places.py fetch --country AE --budget 5
+  Other searches: --project realestate --query "real estate agency" --type real_estate_agency --cap 0 (data/interim/<project>)
 """
 import argparse, json, os, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -17,14 +18,15 @@ ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 BOUNDS = {"AE": (22.6, 51.0, 26.3, 56.5), "US": (24.4, -125.0, 49.5, -66.9), "CA": (41.6, -141.0, 70.0, -52.6), "GB": (49.8, -8.7, 60.9, 1.8)}
 QUERY = "personal trainer"
 MIN_SPAN = 0.003
-TOTAL_CAP = 70.0  # USD across all four countries for this run
+TOTAL_CAP = 70.0  # USD across all four countries for this run (--cap per project)
+PROJECT, PLACE_TYPE = "trainers", None
 MASK = ",".join("places." + f for f in ["id", "displayName", "formattedAddress", "addressComponents", "location", "types", "primaryType",
     "primaryTypeDisplayName", "nationalPhoneNumber", "internationalPhoneNumber", "websiteUri", "rating", "userRatingCount",
     "businessStatus", "googleMapsUri"]) + ",nextPageToken"
 
 
 def paths(cc):
-    d = os.path.join(ROOT, "data", "interim", "trainers", f"places_{cc}")
+    d = os.path.join(ROOT, "data", "interim", PROJECT, f"places_{cc}")
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, "nodes.jsonl"), os.path.join(d, "places_full.jsonl"), os.path.join(d, "spend.json")
 
@@ -43,6 +45,8 @@ def search(cc, rect, mask):
     while True:
         body = {"textQuery": QUERY, "pageSize": 20, "regionCode": cc, "languageCode": "en",
                 "locationRestriction": {"rectangle": {"low": {"latitude": s, "longitude": w}, "high": {"latitude": n, "longitude": e}}}}
+        if PLACE_TYPE:
+            body.update(includedType=PLACE_TYPE, strictTypeFiltering=True)
         if tok:
             body["pageToken"] = tok
         for attempt in range(8):
@@ -143,5 +147,10 @@ if __name__ == "__main__":
     ap.add_argument("step", choices=["discover", "fetch"])
     ap.add_argument("--country", required=True, choices=list(BOUNDS))
     ap.add_argument("--budget", type=float, default=5)
+    ap.add_argument("--project", default=PROJECT)
+    ap.add_argument("--query", default=QUERY)
+    ap.add_argument("--type", default=None)
+    ap.add_argument("--cap", type=float, default=TOTAL_CAP)
     a = ap.parse_args()
+    PROJECT, QUERY, PLACE_TYPE, TOTAL_CAP = a.project, a.query, a.type, a.cap
     discover(a.country) if a.step == "discover" else fetch(a.country, a.budget)

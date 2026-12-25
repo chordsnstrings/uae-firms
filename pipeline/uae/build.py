@@ -69,6 +69,108 @@ def area(p):
     return ""
 
 
+LEGAL = re.compile(r"\b(l\.?\s?l\.?\s?c|fz[ce]?o?|fz-?llc|fze|dmcc|est(ablishment)?|co|company|branch|br|sole proprietorship|"
+                   r"one person company|opc|chartered accountants?|accountants?|auditors?|audit(ing)?|accounting|consultan(ts|cy)|"
+                   r"services?|group|and|the|of|for|&|uae|dubai|abu dhabi|sharjah|ajman|ras al khaimah|fujairah|umm al quwain)\b|[^a-z0-9\u0600-\u06ff ]", re.I)
+FREE_MAIL = {"gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com", "icloud.com", "emirates.net.ae", "eim.ae", "aol.com", "msn.com"}
+REG_LABEL = {"fta_agents": "FTA tax agent", "auditors": "Registered auditor", "freezones": "Free-zone register",
+             "networks": "Accounting network", "bodies": "Professional body", "opendata": "Licence register"}
+REG_CAT = {"fta_agents": "Tax & VAT", "auditors": "Audit & assurance", "networks": "Audit & assurance"}
+
+
+def norm_name(n):
+    return " ".join(LEGAL.sub(" ", (n or "").lower()).split())
+
+
+def digits9(ph):
+    d = re.sub(r"\D", "", ph or "")
+    return d[-9:] if len(d) >= 8 else ""
+
+
+def registers(out, sites, shared, mx):
+    """Merge free public registers (data/interim/uae/registers/*.jsonl) into the Google rows; unmatched firms become new rows.
+
+    Match order: email domain (not free-mail) / website domain, phone (last 9 digits), normalised name. Matched rows gain the
+    register label + missing contacts; new rows get id reg:<file>:<n>, no rating, and are scored lower than Google rows."""
+    rdir = os.path.join(D, "registers")
+    if not os.path.isdir(rdir):
+        return []
+    by_dom, by_ph, by_name = {}, {}, {}
+    for r in out:
+        for dm in [sitedom(r["website"])] + [e.split("@")[1].lower() for e in r["emails"]]:
+            if dm and dm not in FREE_MAIL:
+                by_dom.setdefault(dm, r)
+        for ph in r["phones"]:
+            if digits9(ph):
+                by_ph.setdefault(digits9(ph), r)
+        if len(norm_name(r["name"])) >= 5:
+            by_name.setdefault(norm_name(r["name"]), r)
+    new, seen_new = [], {}
+    for fn in sorted(os.listdir(rdir)):
+        if not fn.endswith(".jsonl"):
+            continue
+        key = fn[:-6]
+        label = REG_LABEL.get(key, key)
+        for n, line in enumerate(open(os.path.join(rdir, fn))):
+            try:
+                x = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            name = (x.get("name") or "").strip()
+            if not name:
+                continue
+            email = (x.get("email") or "").strip().lower()
+            if email and (not re.match(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$", email) or email in shared or PLACEHOLDER.search(email)
+                          or not mx.get(email.split("@")[1], True)):
+                email = ""
+            web = (x.get("website") or "").strip()
+            if web and not web.startswith("http"):
+                web = "https://" + web
+            phone = x.get("phone") or ""
+            doms = [d for d in [sitedom(web), email.split("@")[1] if email else ""] if d and d not in FREE_MAIL]
+            hit = next((by_dom[d] for d in doms if d in by_dom), None) or by_ph.get(digits9(phone)) \
+                or (by_name.get(norm_name(name)) if len(norm_name(name)) >= 5 else None)
+            tag = label + (f": {x['network']}" if x.get("network") else "")
+            if hit is None:
+                k = norm_name(name) + "|" + (x.get("emirate") or "")
+                hit = seen_new.get(k)
+                if hit is None:
+                    em = next((v for kk, v in EMIRATES.items() if kk in " ".join([x.get("emirate", ""), x.get("city", ""), x.get("address", "")]).lower()), "")
+                    cats = [c for c, pat in CATS if re.search(pat, " ".join([name, x.get("activity", "")]), re.I)]
+                    if REG_CAT.get(key) and REG_CAT[key] not in cats:
+                        cats.insert(0, REG_CAT[key])
+                    hit = {"id": f"reg:{key}:{n}", "name": name, "emirate": em or "Not stated", "area": x.get("city", ""), "address": x.get("address", ""),
+                           "categories": cats or ["CFO & advisory"], "offersAccounting": True, "googleType": "", "phone": "", "phones": [],
+                           "emails": [], "namedEmails": [], "whatsapp": [], "website": "", "rating": None, "reviews": 0, "maps": "",
+                           "status": "", "hours": [], "site": None, "socialOnly": "", "foundBy": [], "registers": [], "regNo": x.get("reg_no", ""),
+                           "score": 10.0}
+                    seen_new[k] = hit
+                    new.append(hit)
+                    for d in doms:
+                        by_dom.setdefault(d, hit)
+                    if len(norm_name(name)) >= 5:
+                        by_name.setdefault(norm_name(name), hit)
+            hit.setdefault("registers", [])
+            if tag not in hit["registers"]:
+                hit["registers"].append(tag)
+                hit["score"] = round(hit["score"] + 4, 1)
+            if email and email not in hit["emails"]:
+                hit["emails"].append(email)
+                if not GENERIC.match(email):
+                    hit["namedEmails"].append(email)
+            if phone and digits9(phone) and digits9(phone) not in {digits9(p) for p in hit["phones"]}:
+                hit["phones"].append(phone)
+                hit["phone"] = hit["phone"] or phone
+            if web and not hit["website"]:
+                hit["website"] = web.split("?")[0].rstrip("/")
+            if x.get("reg_no") and not hit.get("regNo"):
+                hit["regNo"] = x["reg_no"]
+    for r in new:
+        r["score"] = round(r["score"] + (12 if r["emails"] else 0) + (6 if r["website"] else 0) + (4 if r["phones"] else 0), 1)
+    print(f"registers: {len(new):,} new firms, {sum(bool(r.get('registers')) for r in out):,} Google rows matched", flush=True)
+    return new
+
+
 def main():
     places = {}
     for line in open(os.path.join(D, "places_full.jsonl")):
@@ -134,6 +236,7 @@ def main():
                                               "networks", "languages", "founded", "social")} if s.get("ok") else None,
                "socialOnly": s.get("social_only", ""), "foundBy": sorted(hits.get(pid, [])), "score": round(score, 1)}
         out.append(rec)
+    out += registers(out, sites, shared, mx)
     out.sort(key=lambda r: -r["score"])
     os.makedirs(os.path.join(ROOT, "dashboard_uae"), exist_ok=True)
     with open(os.path.join(ROOT, "dashboard_uae", "uae_firms.json"), "w") as f:
@@ -144,13 +247,13 @@ def main():
     with open(os.path.join(ROOT, "data", "out", "uae_firms.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["name", "emirate", "area", "categories", "phone", "other_phones", "emails", "whatsapp", "website", "rating",
-                    "reviews", "address", "services", "free_zones", "networks", "fta_tax_agent", "maps"])
+                    "reviews", "address", "services", "free_zones", "networks", "fta_tax_agent", "registers", "reg_no", "maps"])
         for r in out:
             st = r["site"] or {}
             w.writerow([r["name"], r["emirate"], r["area"], "; ".join(r["categories"]), r["phone"], "; ".join(r["phones"][1:]),
                         "; ".join(r["emails"]), "; ".join(r["whatsapp"]), r["website"], r["rating"], r["reviews"], r["address"],
                         "; ".join(st.get("services") or []), "; ".join(st.get("freeZones") or []), "; ".join(st.get("networks") or []),
-                        st.get("ftaAgent", ""), r["maps"]])
+                        st.get("ftaAgent", ""), "; ".join(r.get("registers") or []), r.get("regNo", ""), r["maps"]])
     n = len(out)
     by_em = defaultdict(int)
     for r in out:

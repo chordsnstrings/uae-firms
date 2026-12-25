@@ -110,13 +110,15 @@ footer { color: var(--muted); font-size: .78rem; max-width: 90ch }
       <label><input type="checkbox" id="auditor"> Approved auditor</label>
       <label><input type="checkbox" id="fta"> FTA tax agent</label>
       <label><input type="checkbox" id="network"> International network</label>
+      <label><input type="checkbox" id="inReg"> In a public register</label>
+      <label><input type="checkbox" id="notMaps"> Not on Google Maps</label>
     </div>
   </section>
   <div class="notice" id="notice" hidden></div>
   <div class="count" id="count"></div>
   <div class="list" id="list"><div class="empty">Loading firms…</div></div>
   <button class="load" id="loadMore" hidden>Show 50 more</button>
-  <footer>Firm names, phones, addresses and ratings come from Google Places. Emails, WhatsApp numbers, services, free zones and network membership are read from each firm's public website, so they're missing where a site couldn't be read. Ticks and notes are shared with everyone who can open this page.</footer>
+  <footer>Firm names, phones, addresses and ratings come from Google Places, plus firms from free public registers (FTA tax agents, registered auditors, free-zone registers, accounting networks and professional bodies), marked with the register's name. Emails, WhatsApp numbers, services, free zones and network membership are read from each firm's public website, so they're missing where a site couldn't be read. Ticks and notes are shared with everyone who can open this page.</footer>
 </div>
 
 <script>
@@ -151,9 +153,11 @@ footer { color: var(--muted); font-size: .78rem; max-width: 90ch }
       if ($("#namedEmail").checked && !f.namedEmails.length) return false;
       if ($("#hasWa").checked && !f.whatsapp.length) return false;
       if ($("#hasWeb").checked && !f.website) return false;
-      if ($("#auditor").checked && !st(f).approvedAuditor) return false;
-      if ($("#fta").checked && !st(f).ftaAgent) return false;
-      if ($("#network").checked && !(st(f).networks || []).length) return false;
+      if ($("#auditor").checked && !st(f).approvedAuditor && !reg(f, "Registered auditor")) return false;
+      if ($("#fta").checked && !st(f).ftaAgent && !reg(f, "FTA")) return false;
+      if ($("#network").checked && !(st(f).networks || []).length && !reg(f, "Accounting network")) return false;
+      if ($("#inReg").checked && !(f.registers || []).length) return false;
+      if ($("#notMaps").checked && f.maps) return false;
       return !q || f._text.includes(q);
     });
     const rated = (f) => (f.reviews >= 5 ? f.rating || 0 : 0);
@@ -162,13 +166,16 @@ footer { color: var(--muted); font-size: .78rem; max-width: 90ch }
     view.sort(by); shown = PAGE; render();
   }
 
+  const reg = (f, p) => (f.registers || []).some((r) => r.startsWith(p));
   function rowHtml(f) {
     const done = isDone(f.id), o = marks.get(f.id) || {}, s = st(f), web = safeUrl(f.website);
     const chips = [`<span class="chip g">${esc(f.categories[0])}</span>`,
       f.reviews >= 3 && f.rating ? `<span class="chip">★ ${esc(f.rating)} (${fmt(f.reviews)})</span>` : "",
       ...(s.networks || []).slice(0, 2).map((n) => `<span class="chip t">${esc(n)} network</span>`),
-      s.approvedAuditor ? `<span class="chip t">Approved auditor</span>` : "",
-      s.ftaAgent ? `<span class="chip t">FTA tax agent</span>` : "",
+      s.approvedAuditor || reg(f, "Registered auditor") ? `<span class="chip t">${reg(f, "Registered auditor") ? "Registered auditor" : "Approved auditor"}</span>` : "",
+      s.ftaAgent || reg(f, "FTA") ? `<span class="chip t">FTA tax agent</span>` : "",
+      ...(f.registers || []).filter((r) => !/^(FTA|Registered auditor)/.test(r)).slice(0, 2).map((r) => `<span class="chip">${esc(r)}</span>`),
+      !f.maps ? `<span class="chip">Not on Google Maps</span>` : "",
       (s.freeZones || []).length ? `<span class="chip">${fmt(s.freeZones.length)} free zones</span>` : "",
       f.categories[0] === "Business setup" && f.offersAccounting ? `<span class="chip">Offers accounting</span>` : ""].join("");
     const em = f.namedEmails[0] || f.emails[0];
@@ -195,6 +202,7 @@ footer { color: var(--muted); font-size: .78rem; max-width: 90ch }
         ${(s.services || []).length ? `<dt>Services</dt><dd>${esc(s.services.join(", "))}</dd>` : ""}
         ${(s.freeZones || []).length ? `<dt>Free zones named</dt><dd>${esc(s.freeZones.join(", "))}</dd>` : ""}
         ${(s.networks || []).length ? `<dt>Network</dt><dd>${esc(s.networks.join(", "))}</dd>` : ""}
+        ${(f.registers || []).length ? `<dt>Public registers</dt><dd>${esc(f.registers.join(", "))}${f.regNo ? " · No. " + esc(f.regNo) : ""}</dd>` : ""}
         ${(s.languages || []).length ? `<dt>Languages</dt><dd>${esc(s.languages.join(", "))}</dd>` : ""}
         ${s.founded ? `<dt>Founded</dt><dd>${esc(s.founded)}</dd>` : ""}
         ${soc ? `<dt>Social</dt><dd>${soc}</dd>` : ""}</dl>
@@ -300,7 +308,7 @@ footer { color: var(--muted); font-size: .78rem; max-width: 90ch }
   }
 
   fetch("uae_firms.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((rows) => {
-    data = rows.map((f) => ({ ...f, _text: [f.name, f.area, f.emirate, f.address, ...f.categories, ...f.emails, ...(f.site ? [f.site.description, ...(f.site.services || []), ...(f.site.networks || []), ...(f.site.freeZones || [])] : [])].join(" ").toLowerCase() }));
+    data = rows.map((f) => ({ ...f, _text: [f.name, f.area, f.emirate, f.address, ...f.categories, ...f.emails, ...(f.registers || []), ...(f.site ? [f.site.description, ...(f.site.services || []), ...(f.site.networks || []), ...(f.site.freeZones || [])] : [])].join(" ").toLowerCase() }));
     fillSelect("#emirate", counted(data.map((f) => f.emirate)).map(([e, n]) => [e, `${e} (${fmt(n)})`]));
     fillSelect("#cat", counted(data.flatMap((f) => f.categories)).map(([c, n]) => [c, `${c} (${fmt(n)})`]));
     fillSelect("#svc", counted(data.flatMap((f) => (f.site && f.site.services) || [])).map(([c, n]) => [c, `${c} (${fmt(n)})`]));

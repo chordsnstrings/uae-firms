@@ -163,10 +163,10 @@ def main(rescan=False):
                     res = fut.result()
                 except Exception:
                     res = {"id": i["id"], "ok": False}
-                fh.write(json.dumps(res, ensure_ascii=False) + "\n"); fh.flush()
-                ok += res["ok"]
                 if rescan:
                     res["rescanned"] = True
+                fh.write(json.dumps(res, ensure_ascii=False) + "\n"); fh.flush()
+                ok += res["ok"]
         except FutTimeout:
             for i in futs.values():
                 fh.write(json.dumps({"id": i["id"], "ok": False, "timeout": True}) + "\n")

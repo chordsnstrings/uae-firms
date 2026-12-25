@@ -131,6 +131,10 @@ def registers(out, sites, shared, mx):
             hit = next((by_dom[d] for d in doms if d in by_dom), None) or by_ph.get(digits9(phone)) \
                 or (by_name.get(norm_name(name)) if len(norm_name(name)) >= 5 else None)
             tag = label + (f": {x['network']}" if x.get("network") else "")
+            if key == "auditors" and x.get("register") == "ADGM" and "ecognised" not in (x.get("category") or ""):
+                tag = "ADGM directory"  # listed under Accounting & Audit, not a recognised auditor
+            elif key == "auditors" and x.get("register"):
+                tag = f"Registered auditor ({x['register']})"
             if hit is None:
                 k = norm_name(name) + "|" + (x.get("emirate") or "")
                 hit = seen_new.get(k)
@@ -165,7 +169,22 @@ def registers(out, sites, shared, mx):
                 hit["website"] = web.split("?")[0].rstrip("/")
             if x.get("reg_no") and not hit.get("regNo"):
                 hit["regNo"] = x["reg_no"]
-    for r in new:
+    for r in new:  # scrape_sites.py registers: their websites, cached as web:<domain>
+        st = sites.get("web:" + sitedom(r["website"])) if r["website"] else None
+        if st and st.get("ok"):
+            for e in st.get("emails", []):
+                if e not in r["emails"] and e.lower() not in shared and not PLACEHOLDER.search(e) and mx.get(e.split("@")[1].lower(), True):
+                    r["emails"].append(e)
+                    if not GENERIC.match(e):
+                        r["namedEmails"].append(e)
+            for ph in st.get("phones", []):
+                if digits9(ph) not in {digits9(x) for x in r["phones"]}:
+                    r["phones"].append(ph)
+            r["phone"] = r["phone"] or (r["phones"][0] if r["phones"] else "")
+            r["whatsapp"] = st.get("whatsapp", [])
+            r["site"] = {k: st.get(k) for k in ("title", "description", "about", "services", "freeZones", "approvedAuditor", "ftaAgent",
+                                                "networks", "languages", "founded", "social")}
+        r["emails"], r["namedEmails"], r["phones"] = r["emails"][:6], r["namedEmails"][:4], r["phones"][:4]
         r["score"] = round(r["score"] + (12 if r["emails"] else 0) + (6 if r["website"] else 0) + (4 if r["phones"] else 0), 1)
     print(f"registers: {len(new):,} new firms, {sum(bool(r.get('registers')) for r in out):,} Google rows matched", flush=True)
     return new

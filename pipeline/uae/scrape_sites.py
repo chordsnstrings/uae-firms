@@ -138,9 +138,29 @@ def mx():
     print(f"{sum(not v for v in have.values())} domains cannot receive mail", flush=True)
 
 
-def main(rescan=False):
+def register_sites():
+    """Websites of firms found only in public registers (data/interim/uae/registers/*.jsonl), cached as id web:<domain>."""
+    rdir, out = os.path.join(D, "registers"), {}
+    for fn in sorted(os.listdir(rdir)) if os.path.isdir(rdir) else []:
+        if fn.endswith(".jsonl"):
+            for l in open(os.path.join(rdir, fn)):
+                try:
+                    w = (json.loads(l).get("website") or "").strip()
+                except json.JSONDecodeError:
+                    continue
+                if w:
+                    w = w if w.startswith("http") else "https://" + w
+                    dom = urlparse(w).netloc.lower().removeprefix("www.")
+                    if dom:
+                        out.setdefault("web:" + dom, w)
+    return [{"id": k, "website": v} for k, v in out.items()]
+
+
+def main(rescan=False, registers=False):
     places = [json.loads(l) for l in open(os.path.join(D, "places_full.jsonl"))]
     items = [{"id": p["id"], "website": p["websiteUri"]} for p in places if p.get("websiteUri")]
+    if registers:
+        items = [dict(i, deep=True) for i in register_sites()]
     last = {}
     if os.path.exists(CACHE):
         for l in open(CACHE):
@@ -175,4 +195,4 @@ def main(rescan=False):
 
 
 if __name__ == "__main__":
-    mx() if sys.argv[1:] == ["mx"] else main(rescan=sys.argv[1:] == ["rescan"])
+    mx() if sys.argv[1:] == ["mx"] else main(rescan=sys.argv[1:] == ["rescan"], registers=sys.argv[1:] == ["registers"])

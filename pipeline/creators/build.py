@@ -484,6 +484,57 @@ def score(r):
     return round(reach + indie + contact + market + active + kind + sweet + fit + keys, 1)
 
 
+EXTRA_GENRE = {"horror": "Horror", "cozy": "Cozy", "2d platformer": "2D platformer", "board roguelike": "Board roguelike"}
+EXTRA_MARKET = {"US": "US / English", "JP": "Japan", "CN": "China"}
+EXTRA_TYPE = {"Podcast": "Podcast", "Press": "Press / outlet"}
+
+
+def extra(rows, mx):
+    """Rows from free extra sources (data/interim/creators/extra/*.jsonl: podcasts, Bluesky, indie press), one JSON per line.
+
+    A row marked existing / matches=<id> only adds its email and links to that creator; the rest become new rows, which
+    merge() then joins to known people by YouTube/X/email/name like any other row."""
+    xd = os.path.join(D, "extra")
+    if not os.path.isdir(xd):
+        return []
+    by_id = {r["id"]: r for r in rows}
+    by_url = {r["url"].lower().rstrip("/"): r for r in rows if r.get("url")}
+    new, seen = [], set()
+    for fn in sorted(os.listdir(xd)):
+        if not fn.endswith(".jsonl"):
+            continue
+        for line in open(os.path.join(xd, fn)):
+            try:
+                x = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            emails = [e.lower() for e in ([x.get("email")] if isinstance(x.get("email"), str) else x.get("email") or []) if e and "@" in e
+                      and mx.get(e.split("@")[1].lower(), True)]
+            links = {k: v for k, v in (x.get("links") or {}).items() if isinstance(v, str) and v.startswith("http")}
+            hit = by_id.get(x.get("matches") or "") or by_url.get((x.get("url") or "").lower().rstrip("/"))
+            if hit:
+                hit["emails"] = list(dict.fromkeys(hit["emails"] + emails))
+                for k, v in links.items():
+                    hit["links"].setdefault(k, v)
+                continue
+            if x.get("existing") or not x.get("name") or not x.get("id") or x["id"] in seen:
+                continue
+            seen.add(x["id"])
+            plat = x.get("platform") or fn[:-6].title()
+            genres = [EXTRA_GENRE[g.lower()] for g in x.get("genres") or [] if g.lower() in EXTRA_GENRE]
+            desc = (x.get("description") or "")[:300]
+            kind = EXTRA_TYPE.get(plat) or ("Streamer" if re.search(r"stream|twitch|live|配信|直播", desc, re.I) else "YouTuber / reviewer")
+            new.append({"id": x["id"], "platform": plat, "name": x["name"], "url": x.get("url") or "", "followers": x.get("followers") or 0,
+                        "market": EXTRA_MARKET.get(x.get("market"), "Other"), "lang": x.get("language") or "", "country": "",
+                        "type": kind, "genres": [MY_GAMES[g] for g in genres], "genreShares": {}, "genresFrom": "keywords",
+                        "fit": {k: (60 if k in genres else 0) for k in MY_GAMES}, "indieShare": None, "reviews": 0,
+                        "lastActive": x.get("last_active") or "", "stats": {}, "avgViews": None, "description": desc, "emails": emails[:6],
+                        "links": links, "recent": [], "gamesCovered": [], "curatorConnect": False,
+                        "contactNote": "email from " + plat.lower() if emails else "", "source": x.get("source", ""), "mergedIds": [x["id"]]})
+    print(f"extra sources: {len(new):,} new rows ({sum(bool(r['emails']) for r in new):,} with email)", flush=True)
+    return new
+
+
 def main(write=True):
     sites = {s["url"]: s for s in load("sites.jsonl")}
     mx = json.load(open(os.path.join(D, "mx.json"))) if os.path.exists(os.path.join(D, "mx.json")) else {}
@@ -504,6 +555,7 @@ def main(write=True):
             r["emails"] = list(dict.fromkeys(r["emails"] + [e for e in b["emails"] if mx.get(e.split("@")[1].lower(), True)]))
             for k, v in b["social"].items():
                 r["links"].setdefault(k, v)
+    rows += extra(rows, mx)
     rows = merge(rows)
     if not write:
         return rows

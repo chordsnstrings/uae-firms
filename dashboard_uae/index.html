@@ -202,6 +202,7 @@ footer { color: var(--muted); font-size: .78rem; max-width: 90ch }
         ${(s.services || []).length ? `<dt>Services</dt><dd>${esc(s.services.join(", "))}</dd>` : ""}
         ${(s.freeZones || []).length ? `<dt>Free zones named</dt><dd>${esc(s.freeZones.join(", "))}</dd>` : ""}
         ${(s.networks || []).length ? `<dt>Network</dt><dd>${esc(s.networks.join(", "))}</dd>` : ""}
+        ${(f.people || []).length ? `<dt>FTA tax agents</dt><dd>${f.people.slice(0, 6).map((q) => esc(q.name) + (q.email ? " · " + esc(q.email) : "") + (q.phone ? " · " + esc(q.phone) : "") + (q.regNo ? " · TAAN " + esc(q.regNo) : "")).join("<br>")}${f.people.length > 6 ? `<br>+${f.people.length - 6} more` : ""}</dd>` : ""}
         ${(f.registers || []).length ? `<dt>Public registers</dt><dd>${esc(f.registers.join(", "))}${f.regNo ? " · No. " + esc(f.regNo) : ""}</dd>` : ""}
         ${(s.languages || []).length ? `<dt>Languages</dt><dd>${esc(s.languages.join(", "))}</dd>` : ""}
         ${s.founded ? `<dt>Founded</dt><dd>${esc(s.founded)}</dd>` : ""}
@@ -308,7 +309,7 @@ footer { color: var(--muted); font-size: .78rem; max-width: 90ch }
   }
 
   fetch("uae_firms.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((rows) => {
-    data = rows.map((f) => ({ ...f, _text: [f.name, f.area, f.emirate, f.address, ...f.categories, ...f.emails, ...(f.registers || []), ...(f.site ? [f.site.description, ...(f.site.services || []), ...(f.site.networks || []), ...(f.site.freeZones || [])] : [])].join(" ").toLowerCase() }));
+    data = rows.map((f) => ({ ...f, _text: [f.name, f.area, f.emirate, f.address, ...f.categories, ...f.emails, ...(f.registers || []), ...(f.people || []).map((q) => q.name), ...(f.site ? [f.site.description, ...(f.site.services || []), ...(f.site.networks || []), ...(f.site.freeZones || [])] : [])].join(" ").toLowerCase() }));
     fillSelect("#emirate", counted(data.map((f) => f.emirate)).map(([e, n]) => [e, `${e} (${fmt(n)})`]));
     fillSelect("#cat", counted(data.flatMap((f) => f.categories)).map(([c, n]) => [c, `${c} (${fmt(n)})`]));
     fillSelect("#svc", counted(data.flatMap((f) => (f.site && f.site.services) || [])).map(([c, n]) => [c, `${c} (${fmt(n)})`]));

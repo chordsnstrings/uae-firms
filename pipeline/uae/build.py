@@ -105,7 +105,7 @@ def registers(out, sites, shared, mx):
                 by_ph.setdefault(digits9(ph), r)
         if len(norm_name(r["name"])) >= 5:
             by_name.setdefault(norm_name(r["name"]), r)
-    new, seen_new = [], {}
+    new, seen_new, match_how, name_samples = [], {}, defaultdict(int), []
     for fn in sorted(os.listdir(rdir)):
         if not fn.endswith(".jsonl"):
             continue
@@ -116,20 +116,34 @@ def registers(out, sites, shared, mx):
                 x = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            name = (x.get("name") or "").strip()
+            person = ""
+            if key == "fta_agents" and x.get("kind") == "agent":  # individual tax agent: the firm is their agency
+                person, name = (x.get("name") or "").strip(), (x.get("agency") or x.get("name") or "").strip()
+            else:
+                name = (x.get("name") or "").strip()
             if not name:
                 continue
-            email = (x.get("email") or "").strip().lower()
-            if email and (not re.match(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$", email) or email in shared or PLACEHOLDER.search(email)
-                          or not mx.get(email.split("@")[1], True)):
-                email = ""
-            web = (x.get("website") or "").strip()
+            split = lambda v: [t.strip() for t in (v or "").split(";") if t.strip()]
+            ems = [e.lower() for e in split(x.get("email")) if re.match(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$", e)
+                   and e.lower() not in shared and not PLACEHOLDER.search(e) and mx.get(e.split("@")[1].lower(), True)]
+            email = ems[0] if ems else ""
+            web = (split(x.get("website")) or [""])[0]
             if web and not web.startswith("http"):
                 web = "https://" + web
-            phone = x.get("phone") or ""
+            phones_x = split(x.get("phone"))
+            phone = phones_x[0] if phones_x else ""
+            x["emirate"] = (split(x.get("emirate")) or [""])[0].replace("-", " ").replace("Al Ain", "Abu Dhabi")
             doms = [d for d in [sitedom(web), email.split("@")[1] if email else ""] if d and d not in FREE_MAIL]
-            hit = next((by_dom[d] for d in doms if d in by_dom), None) or by_ph.get(digits9(phone)) \
-                or (by_name.get(norm_name(name)) if len(norm_name(name)) >= 5 else None)
+            how = "domain"
+            hit = next((by_dom[d] for d in doms if d in by_dom), None)
+            if hit is None:
+                how, hit = "phone", next((by_ph[digits9(ph)] for ph in phones_x if digits9(ph) in by_ph), None)
+            if hit is None and len(norm_name(name)) >= 5:
+                how, hit = "name", by_name.get(norm_name(name))
+            if hit is not None and not hit["id"].startswith("reg:"):
+                match_how[how] += 1
+                if how == "name" and len(name_samples) < 12:
+                    name_samples.append((name, hit["name"]))
             tag = label + (f": {x['network']}" if x.get("network") else "")
             if key == "auditors" and x.get("register") == "ADGM" and "ecognised" not in (x.get("category") or ""):
                 tag = "ADGM directory"  # listed under Accounting & Audit, not a recognised auditor
@@ -158,16 +172,23 @@ def registers(out, sites, shared, mx):
             if tag not in hit["registers"]:
                 hit["registers"].append(tag)
                 hit["score"] = round(hit["score"] + 4, 1)
-            if email and email not in hit["emails"]:
-                hit["emails"].append(email)
-                if not GENERIC.match(email):
-                    hit["namedEmails"].append(email)
-            if phone and digits9(phone) and digits9(phone) not in {digits9(p) for p in hit["phones"]}:
-                hit["phones"].append(phone)
-                hit["phone"] = hit["phone"] or phone
+            for e in ems:
+                if e not in hit["emails"]:
+                    hit["emails"].append(e)
+                    if not GENERIC.match(e):
+                        hit["namedEmails"].append(e)
+            for ph in phones_x:
+                if digits9(ph) and digits9(ph) not in {digits9(p) for p in hit["phones"]}:
+                    hit["phones"].append(ph)
+                    hit["phone"] = hit["phone"] or ph
+            if person:
+                hit.setdefault("people", [])
+                if person not in [q["name"] for q in hit["people"]]:
+                    hit["people"].append({"name": person, "role": "FTA tax agent", "email": email, "phone": phone,
+                                          "regNo": x.get("reg_no", "")})
             if web and not hit["website"]:
                 hit["website"] = web.split("?")[0].rstrip("/")
-            if x.get("reg_no") and not hit.get("regNo"):
+            if x.get("reg_no") and not hit.get("regNo") and not person:
                 hit["regNo"] = x["reg_no"]
     for r in new:  # scrape_sites.py registers: their websites, cached as web:<domain>
         st = sites.get("web:" + sitedom(r["website"])) if r["website"] else None
@@ -186,7 +207,10 @@ def registers(out, sites, shared, mx):
                                                 "networks", "languages", "founded", "social")}
         r["emails"], r["namedEmails"], r["phones"] = r["emails"][:6], r["namedEmails"][:4], r["phones"][:4]
         r["score"] = round(r["score"] + (12 if r["emails"] else 0) + (6 if r["website"] else 0) + (4 if r["phones"] else 0), 1)
-    print(f"registers: {len(new):,} new firms, {sum(bool(r.get('registers')) for r in out):,} Google rows matched", flush=True)
+    print(f"registers: {len(new):,} new firms, {sum(bool(r.get('registers')) for r in out):,} Google rows matched "
+          f"(register rows matched by {dict(match_how)})", flush=True)
+    if os.environ.get("REG_DEBUG"):
+        print("name matches:", name_samples)
     return new
 
 

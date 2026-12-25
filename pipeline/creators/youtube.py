@@ -157,6 +157,24 @@ for q, g, lang, region in [("8号出口 直播", H, "zh-Hans", "TW"), ("恐怖�
                            ("恐怖遊戲 直播", H, "zh-Hant", "TW")]:
     Q.append((q, lang, region, g, 1, LIVE))
 
+# round 6: fresh angles on the user's 4 genres (2026 releases, demos / Next Fest, hidden gems, ゆっくり/VTuber horror, 种田/卡牌构筑), one page each
+for q, g in [("indie horror games 2026", H), ("new horror games 2026", H), ("hidden gem horror games", H), ("co-op horror game indie", H),
+             ("liminal space horror game", H), ("upcoming cozy games 2027", C), ("cozy game demos steam", C), ("hidden gem cozy games", C),
+             ("life sim games new", C), ("indie platformer 2026", P), ("hidden gem platformer games", P), ("2d platformer demo steam next fest", P),
+             ("metroidvania 2026", P), ("deckbuilder roguelite 2026", B), ("deckbuilder showcase", B), ("roguelike deckbuilder demo", B),
+             ("hidden gem roguelike deckbuilder", B), ("card battler roguelike", B)]:
+    Q.append((q, "en", "US", g, 1))
+for q, g in [("ゆっくり実況 ホラーゲーム", H), ("VTuber ホラーゲーム", H), ("ホラーゲーム 2026", H), ("短編ホラーゲーム 新作", H),
+             ("スローライフ 新作 ゲーム", C), ("癒しゲーム 2026", C), ("ほのぼの ゲーム 実況", C), ("2Dアクション 新作", P), ("死にゲー 2D 実況", P),
+             ("メトロイドヴァニア 新作", P), ("デッキ構築 新作", B), ("ローグライト カードゲーム 実況", B), ("Steam Next Fest 体験版", "Indie general"),
+             ("インディーゲーム 2026 おすすめ", "Indie general")]:
+    Q.append((q, "ja", "JP", g, 1))
+for q, g, lang in [("恐怖游戏 实况 2026", H, "zh-Hans"), ("国产恐怖游戏", H, "zh-Hans"), ("恐怖遊戲 2026", H, "zh-Hant"), ("种田 游戏 实况", C, "zh-Hans"),
+                   ("种田 新游 2026", C, "zh-Hans"), ("休閒遊戲 推薦", C, "zh-Hant"), ("平台跳跃 新游", P, "zh-Hans"), ("類銀河戰士惡魔城 推薦", P, "zh-Hant"),
+                   ("银河恶魔城 新游", P, "zh-Hans"), ("卡牌构筑 肉鸽 新游", B, "zh-Hans"), ("牌組構築 遊戲 推薦", B, "zh-Hant"),
+                   ("独立游戏 2026 推荐", "Indie general", "zh-Hans"), ("冷门 独立游戏", "Indie general", "zh-Hans")]:
+    Q.append((q, lang, "TW", g, 1))
+
 
 def cmd_search():
     done = {(json.loads(l)["q"], json.loads(l)["page"]) for l in open(SEARCH)} if os.path.exists(SEARCH) else set()

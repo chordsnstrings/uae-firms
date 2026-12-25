@@ -34,6 +34,15 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   counts (Aggregate API: real_estate_agency 11,746 / spa 8,442 operational) and IDs-only discovery via
   `pipeline/trainers/places.py discover --project realestate|spa --type real_estate_agency|spa` (10,183 / 6,423 IDs, no names).
   Names need Place Details Pro (5k free/month) - ask first. dubaipulse/dubailand (DLD brokers) block automation; Overpass mirrors down.
+- Refresh 2026-12-25 (stopped by user mid-run; all free): scrape_sites.py `rescan` (contact pages) + `mx` (dead domains);
+  places_crawl discover into UAE_NODES=nodes_2026-12-25.jsonl (359 new IDs, unnamed - naming needs an OK). Public registers in
+  data/interim/uae/registers/*.jsonl merged by build.registers() (match domain > phone > name>=5 chars; FTA agents under their agency,
+  `people`): fta_agents (824, tax.gov.ae paged list), auditors (ADGM directory only; MoE needs UAE Pass, DFSA Cloudflare 403).
+  freezones.jsonl.unverified = workflow sweep stopped before its check: verify before renaming to .jsonl. `scrape_sites.py registers`
+  (websites of register-only firms, id web:<domain>) not yet run. UAE dashboard not yet republished with these.
+- Creators 2026-12-25: curators refreshed (608 new, 5,806 total); contacts.py SCAN_V=2 contact-page logic (rescan stopped part-way);
+  youtube.py round 6 (45 searches) ran search..recent, `videos` stopped at 200/1640 - resume `videos`, `descs`, `descs-deep`, then
+  contacts/mx/build. build.extra() merges data/interim/creators/extra/*.jsonl (podcasts/Bluesky/press sweeps stopped: none written).
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
 doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):

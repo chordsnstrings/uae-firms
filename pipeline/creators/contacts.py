@@ -1,10 +1,10 @@
 """Visit each creator's own website / link-in-bio page (and its contact/about/press page) for emails and socials.
 
   python pipeline/creators/contacts.py      # data/interim/creators/sites.jsonl, keyed by the URL build.py looks up
-  python pipeline/creators/contacts.py rescan   # re-check sites with no email found
+  python pipeline/creators/contacts.py rescan   # re-check sites with no email not yet scanned by the current SCAN_V logic
   python pipeline/creators/contacts.py mx       # drop email domains that cannot receive mail
 """
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -68,34 +68,54 @@ def cmd_mx():
     print(f"{sum(not v for v in have.values())} domains cannot receive mail", flush=True)
 
 
+SCAN_V = 2  # 2 = follows up to 3 contact-type links, then /contact and /contact-us while no email is found
+PRIO = re.compile(r"contact|business|work with|collab|お問い合わせ|お仕事|連絡|联系|聯絡|商务|商務|合作", re.I)
+
+
+def _clean(text):
+    text = re.sub(r"data:[^\"')\s]{200,}", "", text)
+    return text.replace("&#64;", "@").replace("[at]", "@").replace("(at)", "@").replace("&#46;", ".")
+
+
 def scan(url):
+    if "@" in urllib.parse.urlsplit(url).netloc:  # an email parsed as a URL: fetching it lands on the mail provider's page
+        return {"url": url, "ok": False, "emails": [], "social": {}, "scan": SCAN_V}
     final, page = get(url, budget=20)
     if not page:
-        return {"url": url, "ok": False, "emails": [], "social": {}}
-    text = page
-    m = CONTACT_LINK.search(page)
-    if not m and not build.emails_in(page.replace("&#64;", "@")):
-        root = re.match(r"https?://[^/]+", final)
+        return {"url": url, "ok": False, "emails": [], "social": {}, "scan": SCAN_V}
+    text, seen = page, {final}
+    has_mail = lambda: build.emails_in(re.sub(r"mailto:", " ", _clean(text)))
+    links = []
+    for m in CONTACT_LINK.finditer(page):
+        href = m.group(1).strip()
+        if href.startswith(("#", "mailto:", "javascript:", "tel:")):
+            continue
+        href = urllib.parse.urljoin(final, href).split("#")[0]
+        if href.startswith("http") and not build.NOT_SITE.search(href) and href not in links:
+            links.append(href)
+    links.sort(key=lambda h: not PRIO.search(h))  # contact/business pages before about/press
+    for i, href in enumerate(links[:3]):
+        if i and has_mail():
+            break
+        _, p2 = get(href, budget=15)
+        seen.add(href)
+        text += " " + (p2 or "")
+    root = re.match(r"https?://[^/]+", final)
+    if root and not has_mail():
         for path in ("/contact", "/contact-us"):
-            _, p2 = get(root.group(0) + path, budget=12) if root else (None, None)
+            if root.group(0) + path in seen:
+                continue
+            _, p2 = get(root.group(0) + path, budget=12)
             if p2 and len(p2) > 500:
                 text += " " + p2
                 break
-    if m:
-        href = m.group(1)
-        if href.startswith("/"):
-            href = re.match(r"https?://[^/]+", final).group(0) + href
-        if href.startswith("http") and not build.NOT_SITE.search(href):
-            _, p2 = get(href, budget=15)
-            text += " " + (p2 or "")
-    text = re.sub(r"data:[^\"')\s]{200,}", "", text)
-    text = text.replace("&#64;", "@").replace("[at]", "@").replace("(at)", "@").replace("&#46;", ".")
+    text = _clean(text)
     mails = build.emails_in(re.sub(r"mailto:", " ", text))
     dom = re.sub(r"^https?://(www\.)?", "", final).split("/")[0].lower()
     mails.sort(key=lambda e: (dom not in e.lower(), not re.search(r"business|press|contact|collab|partner|work|info|hello|pr@", e, re.I)))
     soc = build.socials(text)
     soc.pop("linktree", None)
-    return {"url": url, "final": final, "ok": True, "emails": mails[:5], "social": soc}
+    return {"url": url, "final": final, "ok": True, "emails": mails[:5], "social": soc, "scan": SCAN_V}
 
 
 def main():
@@ -110,21 +130,27 @@ def main():
     os._exit(0)
 
 
-def rescan():
-    """Visit again the reachable sites where no email was found (after the email decoder learned a new obfuscation)."""
+def rescan(chunk=300):
+    """Visit again the sites with no email (reachable or not) not yet scanned with the current SCAN_V logic.
+    Every visited row gets scan=SCAN_V (kept even when the retry fails), so a re-run only picks up what is left."""
     rows = {}
     for l in open(OUT):
         r = json.loads(l); rows[r["url"]] = r
-    todo = [u for u, r in rows.items() if r.get("ok") and not r["emails"]]
+    mail_url = lambda u: "@" in urllib.parse.urlsplit(u).netloc
+    todo = [u for u, r in rows.items() if r.get("scan", 1) < SCAN_V and (not r["emails"] or mail_url(u))]
     print(f"{len(todo)} sites to re-check", flush=True)
-    with ThreadPoolExecutor(12) as ex:
-        for fut in as_completed([ex.submit(scan, u) for u in todo]):
-            r = fut.result()
-            if r["ok"]:
-                rows[r["url"]] = r
-    with open(OUT + ".tmp", "w") as fh:
-        fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values())
-    os.replace(OUT + ".tmp", OUT)
+    with ThreadPoolExecutor(16) as ex:
+        for i in range(0, len(todo), chunk):  # checkpoint after each chunk so a long rescan can resume
+            for fut in as_completed([ex.submit(scan, u) for u in todo[i:i + chunk]]):
+                r = fut.result()
+                if r["ok"] or mail_url(r["url"]):  # email-as-URL rows lose the provider's junk addresses
+                    rows[r["url"]] = r
+                else:
+                    rows[r["url"]]["scan"] = SCAN_V
+            with open(OUT + ".tmp", "w") as fh:
+                fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values())
+            os.replace(OUT + ".tmp", OUT)
+            print(f"{min(i + chunk, len(todo))}/{len(todo)}", flush=True)
     print(f"{sum(bool(rows[u]['emails']) for u in todo)} now have an email", flush=True)
     os._exit(0)
 

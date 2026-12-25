@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 D = os.path.join(ROOT, "data", "interim", "uae")
-NODES = os.path.join(D, "nodes.jsonl")        # one line per searched rectangle
+NODES = os.environ.get("UAE_NODES") or os.path.join(D, "nodes.jsonl")  # one line per searched rectangle (UAE_NODES = fresh re-run)
 PLACES = os.path.join(D, "places_full.jsonl")  # full place records (Enterprise)
 SPEND = os.path.join(D, "spend.json")
 URL = "https://places.googleapis.com/v1/places:searchText"

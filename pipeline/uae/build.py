@@ -94,6 +94,8 @@ def main():
         for e in s.get("emails", []):
             seen[e.lower()].add(sitedom((places.get(pid) or {}).get("websiteUri", "")))
     shared = {e for e, ds in seen.items() if len(ds) >= 3 and e.split("@")[1] not in ds}
+    mxp = os.path.join(D, "mx.json")  # scrape_sites.py mx: domains that cannot receive mail
+    mx = json.load(open(mxp)) if os.path.exists(mxp) else {}
     out, dropped = [], defaultdict(int)
     for pid, p in places.items():
         name = (p.get("displayName") or {}).get("text", "").strip()
@@ -114,7 +116,7 @@ def main():
         if "accounting" in types and "Accounting & bookkeeping" not in cats and "Audit & assurance" not in cats:
             cats.insert(0, "Accounting & bookkeeping")
         cats = cats or ["CFO & advisory"]
-        emails = [e for e in s.get("emails", []) if e.lower() not in shared and not PLACEHOLDER.search(e)]
+        emails = [e for e in s.get("emails", []) if e.lower() not in shared and not PLACEHOLDER.search(e) and mx.get(e.split("@")[1].lower(), True)]
         phones = [x for x in [p.get("internationalPhoneNumber", "")] if x] + [x for x in s.get("phones", []) if x.replace(" ", "") != p.get("internationalPhoneNumber", "").replace(" ", "")]
         named = [e for e in emails if not GENERIC.match(e)]
         rating, reviews = p.get("rating"), p.get("userRatingCount", 0) or 0

@@ -78,6 +78,14 @@ def analyse(item):
             s2 = BeautifulSoup(h2, "lxml")
             about = about_snippet(s2)
             text += " " + text_of(s2)
+    # contact page: linked one, else the usual paths (rescan adds both when the homepage had no email)
+    cl = next((l for l in links if urlparse(l).netloc == host and re.search(r"/(contact|get-in-touch|reach-us|enquir)", l, re.I)), "")
+    for cu in ([cl] if cl else []) + ([] if cl or not item.get("deep") else [urljoin(final, "/contact-us"), urljoin(final, "/contact")]):
+        _, h3 = get(cu)
+        if h3:
+            raw += h3
+            text += " " + text_of(BeautifulSoup(h3, "lxml"))
+            break
     about = about or about_snippet(soup)
     raw = re.sub(r"data:[^\"'\s)]+|\S{400,}", " ", raw[:2_000_000])
     text = re.sub(r"\S{200,}", " ", text[:400_000])
@@ -114,11 +122,35 @@ def analyse(item):
             "networks": nets, "languages": langs, "founded": founded.group(1) if founded else ""}
 
 
-def main():
+def mx():
+    """Drop-list for emails whose domain cannot receive mail (DoH MX/A check, cached in data/interim/uae/mx.json)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "creators"))
+    from contacts import mx_ok
+    mp = os.path.join(D, "mx.json")
+    have = json.load(open(mp)) if os.path.exists(mp) else {}
+    doms = sorted({e.split("@")[1] for l in open(CACHE) for e in json.loads(l).get("emails", [])} - set(have))
+    print(f"{len(doms)} email domains to check", flush=True)
+    with ThreadPoolExecutor(8) as ex:
+        for d, ok in zip(doms, ex.map(mx_ok, doms)):
+            if ok is not None:
+                have[d] = ok
+    json.dump(have, open(mp, "w"))
+    print(f"{sum(not v for v in have.values())} domains cannot receive mail", flush=True)
+
+
+def main(rescan=False):
     places = [json.loads(l) for l in open(os.path.join(D, "places_full.jsonl"))]
     items = [{"id": p["id"], "website": p["websiteUri"]} for p in places if p.get("websiteUri")]
-    done = {json.loads(l)["id"] for l in open(CACHE)} if os.path.exists(CACHE) else set()
-    todo = [i for i in items if i["id"] not in done]
+    last = {}
+    if os.path.exists(CACHE):
+        for l in open(CACHE):
+            x = json.loads(l); last[x["id"]] = x
+    if rescan:  # sites read before without an email (or not read): homepage + about + contact page, last line per id wins in build
+        todo = [dict(i, deep=True) for i in items if i["id"] in last and not last[i["id"]].get("emails")
+                and not last[i["id"]].get("social_only") and not last[i["id"]].get("rescanned")]
+    else:
+        todo = [i for i in items if i["id"] not in last]
+    done = last
     print(f"{len(done)} cached, {len(todo)} sites to visit", flush=True)
     ok = 0
     ex = ThreadPoolExecutor(16)
@@ -133,6 +165,8 @@ def main():
                     res = {"id": i["id"], "ok": False}
                 fh.write(json.dumps(res, ensure_ascii=False) + "\n"); fh.flush()
                 ok += res["ok"]
+                if rescan:
+                    res["rescanned"] = True
         except FutTimeout:
             for i in futs.values():
                 fh.write(json.dumps({"id": i["id"], "ok": False, "timeout": True}) + "\n")
@@ -141,4 +175,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    mx() if sys.argv[1:] == ["mx"] else main(rescan=sys.argv[1:] == ["rescan"])

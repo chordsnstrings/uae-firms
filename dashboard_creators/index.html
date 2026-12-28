@@ -213,7 +213,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
     if (market && f.market !== market) return false;
     if ($("#platform").value && f.platform !== $("#platform").value) return false;
     if ($("#kind").value && f.type !== $("#kind").value) return false;
-    if (f.followers < +$("#min").value) return false;
+    if (f.followers < +$("#min").value && (f.followers || /^(YouTube|Steam)/.test(f.platform))) return false;  // podcasts/press/blogs: size unknown, never hidden
     const status = $("#status").value, st = stageOf(f.id), fd = foundOf(f.id);
     if (status === "done" && !st) return false;
     if (status === "todo" && st) return false;
@@ -278,7 +278,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
         ${!mails.length && needsContact(f) && !aboutUrl(f) && twAbout(f) ? `<a class="find" href="${esc(twAbout(f))}" target="_blank" rel="noopener">Find contact: Twitch About panels</a>` : ""}
         ${reach}${f.curatorConnect ? `<span class="role">Reachable via Steam Curator Connect</span>` : ""}</div>
       <div class="links">${(f.profiles || [{ platform: f.platform, url: f.url }]).map((p) => `<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">${esc(p.platform)}</a>`).join("")}
-        ${LINKS.filter(([k]) => safeUrl(L[k]) && k !== "youtube").slice(0, 4).map(([k, l]) => `<a href="${esc(safeUrl(L[k]))}" target="_blank" rel="noopener">${l}</a>`).join("")}</div>
+        ${LINKS.filter(([k, l]) => safeUrl(L[k]) && !(f.profiles || [{ platform: f.platform }]).some((p) => p.platform === l)).slice(0, 4).map(([k, l]) => `<a href="${esc(safeUrl(L[k]))}" target="_blank" rel="noopener">${l}</a>`).join("")}</div>
       <button class="more-btn" type="button" aria-expanded="${open.has(f.id)}" aria-label="Details for ${esc(f.name)}">${open.has(f.id) ? "−" : "+"}</button>`;
     if (open.has(f.id)) html += detailHtml(f, o);
     return html + "</article>";

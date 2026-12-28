@@ -430,6 +430,9 @@ def merge(rows):
         n = norm(r["name"])
         if len(n) >= 6:
             by_key["n:" + n].append(i)
+        tw = re.search(r"twitch\.tv/([A-Za-z0-9_]{3,})", r["url"] if r["platform"] == "Twitch" else L.get("twitch", ""))
+        if tw:
+            by_key["tw:" + tw.group(1).lower()].append(i)
         m = re.search(r"store\.steampowered\.com/curator/(\d+)", r.get("description", ""))
         if m and r["platform"] == "YouTube":
             by_key["steam:" + m.group(1)].append(i)
@@ -467,6 +470,9 @@ def merge(rows):
             if not p.get("genres"):
                 p["genres"], p["genreShares"], p["fit"] = cur["genres"], cur["genreShares"], cur["fit"]
             p["fit"] = {k: max(v, cur.get("fit", {}).get(k, 0)) for k, v in (p.get("fit") or {}).items()} or cur.get("fit", {})
+        p["fit"] = {k: max((r.get("fit") or {}).get(k, 0) for r in g) for k in MY_GAMES}  # best evidence from any profile
+        if not p.get("genres"):
+            p["genres"] = next((r["genres"] for r in g if r.get("genres")), [])
         p["followers"] = max(r["followers"] for r in g)
         p["lastActive"] = max(r["lastActive"] or "" for r in g)
         if p["type"] in ("YouTuber / reviewer", "Streamer", "Curator group") and cur:
@@ -490,7 +496,7 @@ def score(r):
 
 EXTRA_GENRE = {"horror": "Horror", "cozy": "Cozy", "2d platformer": "2D platformer", "board roguelike": "Board roguelike"}
 EXTRA_MARKET = {"US": "US / English", "JP": "Japan", "CN": "China"}
-EXTRA_TYPE = {"Podcast": "Podcast", "Press": "Press / outlet"}
+EXTRA_TYPE = {"Podcast": "Podcast", "Press": "Press / outlet", "Blog": "Blog / writer", "Twitch": "Streamer", "Wikidata": "Press / outlet"}
 
 
 def extra_rows():

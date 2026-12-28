@@ -143,7 +143,8 @@ def cmd_bios():
     sys.path.insert(0, os.path.dirname(__file__))
     import build
     logins = sorted({m.group(1).lower() for r in build.main(write=False)
-                     for m in [re.search(r"twitch\.tv/([A-Za-z0-9_]{3,25})", r["links"].get("twitch", ""))] if m} - {"videos", "directory", "settings"})
+                     for m in [re.search(r"twitch\.tv/([A-Za-z0-9_]{3,25})", r["links"].get("twitch", ""))] if m} - {"videos", "directory", "settings"}
+                    - {x["id"].split(":", 1)[1] for x in build.extra_rows() if x["_file"] == "twitch_games.jsonl"})  # page already read by that sweep
     old = {b["login"]: b for b in map(json.loads, open(BIOS_F))} if os.path.exists(BIOS_F) else {}
     have = {k for k, b in old.items() if b["ok"]}  # failed reads are retried
     todo = [x for x in logins if x not in have]

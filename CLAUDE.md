@@ -52,6 +52,10 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   00:20 PT. User will rotate it: then the new key goes in Network secrets and .yt_env is deleted.
   Extra sweeps (12-28, workflow + verifiers): podcasts/bluesky/press/niconico -> extra_clean.py applies the verifier fixes (orig kept in
   extra/orig/, rerunnable; niconico genres recomputed from niconico_raw/search_raw.jsonl). Round 2 = twitch_games/wikidata/mastodon/hatena.
+  Round 2 kept: twitch_games 2,398 (SullyGnome per-game lists + public twitch.tv JSON-LD), wikidata 269 (QLever/OpenLink mirrors;
+  query.wikidata.org disallows /sparql), hatena 148 (verifier keep-list extra/orig/hatena_keep.json). Mastodon DROPPED and deleted:
+  instances' robots.txt block ClaudeBot/anthropic-ai and bulk directory crawls ignored discoverable=false - don't re-sweep.
+  Run order: extra_clean -> twitch.py bios -> contacts.py -> contacts.py mx -> build.py (wikidata enrichment needs yt_channels).
   Podcast Index needs a free dev key (ask); Huya/Douyu likely blocked. Backup: pipeline/creators/backup.sh <dir> -> part*.bin (4 MB) ->
   private artifact "Creators data backup" slug a7012096-74d2-4b07-a7fa-754a2bf02bbd (restore: read_file paths, cat, tar -xJf).
 

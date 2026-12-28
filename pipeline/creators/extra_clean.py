@@ -208,7 +208,126 @@ def niconico(rows):
     return out
 
 
-CLEAN = {"podcasts": podcasts, "bluesky": bluesky, "press": press, "niconico": niconico}
+# ---- twitch_games (SullyGnome per-game channel lists + public Twitch page JSON-LD) ----
+TW_AGENCY = re.compile(r"@(ggtalentgroup\.com|mythictalent\.com|nani\.gg|vico\.gg|clovertalent\.gg|wmeagency\.com|rodmgmt\.com|notmanagement\.no|"
+                       r"yogscast\.com|fixated\.com|loaflive\.com|3secdelay\.com|sanwa-d\.co\.jp)$", re.I)
+TW_DROP = re.compile(r"lewdtuber|\bI stream the creation of\b", re.I)
+SITE_NOT_OWN = re.compile(r"myanimelist\.net|balatromp\.com|canva\.link|creator-spring\.com|myspreadshop\.com|acggoods\.com|designstore\.jp", re.I)
+
+
+def alike(h, *names):
+    h = build.norm(h)
+    for o in map(build.norm, names):
+        if h and o:
+            a, b = (h, o) if len(h) <= len(o) else (o, h)
+            if a in b or any(a[i:i + 4] in b for i in range(len(a) - 3)):
+                return True
+    return False
+
+
+def own_site(url, *names):
+    """The site's own label (or a carrd/wix-style subdomain) must look like the creator: tip, merch and game sites are not theirs."""
+    host = re.sub(r"^https?://(www\.)?", "", url).split("/")[0].lower()
+    p = host.split(".")
+    label = p[0] if len(p) > 2 and p[-2] not in ("co", "com") else p[-2] if len(p) >= 2 else host
+    if len(p) > 2 and p[-2] in ("co", "com") and len(p[-1]) == 2:
+        label = p[-3]
+    return alike(label, *names)
+
+
+def twitch_games(rows):
+    out = []
+    for r in rows:
+        if TW_DROP.search(r.get("description") or ""):
+            continue
+        em = r.get("email") or []
+        r["email"] = [e for e in ([em] if isinstance(em, str) else em) if e and not TW_AGENCY.search(e)]
+        L = r.get("links") or {}
+        w = L.get("website", "")
+        m = re.match(r"^https?://([a-z0-9-]+\.bsky\.social)/?$", w, re.I)
+        if m:
+            L.setdefault("bluesky", "https://bsky.app/profile/" + m.group(1).lower())
+        if w and (m or SITE_NOT_OWN.search(w) or not own_site(w, r["id"].split(":", 1)[1], r.get("name") or "")):
+            del L["website"]
+        if r.get("followers") == 0:
+            r["followers"] = None
+        out.append(r)
+    return out
+
+
+# ---- wikidata (public SPARQL mirrors of Wikidata) ----
+KANA = re.compile(r"[\u3040-\u30ff]")
+WD_POS = re.compile(r"let'?s ?play\w*|ゲーム実況|実況者|実況|配信者|video ?game (critic|journalist|reviewer|youtuber|streamer|commentator)|"
+                    r"game (critic|journalist|reviewer)|gaming (youtuber|channel|streamer|content|creator|personality)|video ?games?|\bgaming\b|"
+                    r"speedrun\w*|vtuber|variety|horror|indie|ホラー|游戏|遊戲|ゲーム|ストリーマー|主播", re.I)
+WD_CREATOR = re.compile(r"let'?s ?play|ゲーム実況|実況者|vtuber|speedrun|video game (critic|journalist)|variety|horror|indie", re.I)
+WD_ESPORTS = re.compile(r"professional gamer|pro ?gamer|e-?sports?|caster\b|(?<!sports )commentator|プロゲーマー|ゲームキャスター|职业选手|電競|电竞|"
+                        r"\b(League of Legends|Fortnite|Counter-Strike|CS:?GO|Valorant|Overwatch|StarCraft|Dota|Call of Duty|Warzone|Apex|PUBG|"
+                        r"Rainbow Six|Rocket League|FIFA|Smash|Hearthstone|Tekken|Street Fighter|fighting game) (player|pro|caster)", re.I)
+WD_NONGAME = re.compile(r"\b(musician|singer|rapper|actor|actress|boxer|football|footballer|soccer|basketball|MMA|mixed martial|wrestler|dancer|"
+                        r"model|idol|chess|poker|politic\w*|Breadtuber|left-leaning|comedian|cosplayer|fashion|beauty|fitness|chef|athlete|"
+                        r"entrepreneur|businessperson|film director|television (producer|presenter)|software engineer|aerial)\b|"
+                        r"アイドル|歌手|格闘家|お笑い|俳優|女優|モデル|ミュージシャン|政治", re.I)
+
+
+def wikidata(rows):
+    yt_known = {"yt:" + c["id"] for c in build.load("yt_channels.jsonl")}
+    tw_other = set()
+    for x in build.extra_rows():
+        if x["_file"] != "wikidata.jsonl":
+            for u in (x.get("url") or "", (x.get("links") or {}).get("twitch") or ""):
+                m = re.search(r"twitch\.tv/([A-Za-z0-9_]+)", u)
+                if m:
+                    tw_other.add(m.group(1).lower())
+    out = []
+    for r in rows:
+        L, d = r.get("links") or {}, r.get("description") or ""
+        h = re.sub(r"\s*\([^()]*\)\s*$", "", d)  # description without the '(occupations; field)' tail
+        if r["market"] == "other" and (r.get("language") or "").startswith("en"):
+            r["market"] = "US"
+        if r["market"] == "other" and KANA.search(r["name"] + d):
+            r["market"], r["language"] = "JP", "ja"
+        if re.search(r"twitch\.tv/\d+$", L.get("twitch", "")):
+            L.pop("twitch")  # numeric user id, not a channel URL
+        uc = L.get("youtube", "").rstrip("/").rsplit("/", 1)[-1]
+        if "yt:" + uc in yt_known:
+            r["matches"] = "yt:" + uc  # enrichment only: email + X/IG onto the known channel
+            out.append(r)
+            continue
+        tw = L.get("twitch", "").rstrip("/").rsplit("/", 1)[-1].lower()
+        if tw and tw in tw_other:
+            out.append(r)  # also seen streaming one of the genre games
+            continue
+        if r["market"] not in ("US", "JP", "CN"):
+            continue
+        if not (r.get("email") or any(k in L for k in ("x", "instagram", "discord", "bluesky"))):
+            continue
+        if WD_NONGAME.search(h or d) and not WD_CREATOR.search(h):
+            continue
+        if WD_ESPORTS.search(d) and not WD_CREATOR.search(d):
+            continue
+        if re.search(r"minecraft", d, re.I) and not re.search(r"let'?s ?play|vtuber|variety|horror|indie|speedrun|ゲーム実況", d, re.I):
+            continue
+        if not (WD_POS.search(h) or WD_CREATOR.search(d) or r.get("email")):
+            continue
+        if r["platform"] == "YouTube" and r.get("followers") is not None and r["followers"] < 100 and not r.get("email"):
+            continue
+        if r["platform"] == "Wikidata" and not r.get("email") and (r.get("followers") or 0) < 2000:
+            continue
+        out.append(r)
+    return out
+
+
+# ---- hatena (Hatena Bookmark search -> Hatena / note.com game blogs) ----
+def hatena(rows):
+    """The verifier's title-based relevance rules (franchise/gacha diaries, tabletop, general or AI blogs, tiny blogs) were run on the
+    raw archive pages once; the kept ids are in extra/orig/hatena_keep.json."""
+    keep = set(json.load(open(os.path.join(ORIG, "hatena_keep.json"))))
+    return [r for r in rows if r["id"] in keep]
+
+
+CLEAN = {"podcasts": podcasts, "bluesky": bluesky, "press": press, "niconico": niconico, "twitch_games": twitch_games,
+         "wikidata": wikidata, "hatena": hatena}
 
 
 def main():

@@ -35,6 +35,11 @@ def urls():
         for u in [b["social"].get("linktree")] + build.websites_in(b["bio"])[:2]:
             if u:
                 out.add(u)
+    for x in build.extra_rows():  # podcasts / Bluesky / press / Niconico sweeps: own site and link-in-bio page
+        L = x.get("links") or {}
+        for u in (L.get("website"), L.get("linktree")):
+            if isinstance(u, str) and u.startswith("http") and not build.NOT_SITE.search(u):
+                out.add(u)
     return sorted(out)
 
 

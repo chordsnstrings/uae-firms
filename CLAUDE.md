@@ -48,6 +48,8 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   artifact files >11 MB can't be downloaded back). Rebuild from scratch: steam_curators list..names (free), YouTube needs the key
   as a network secret (www.googleapis.com, header X-Goog-Api-Key - the in-chat credential form can't save that header: user adds
   it in environment settings > Network secrets); youtube.py sends no key param when env has none. Keep keys out of /tmp files.
+  Interim (12-28): user pasted the key in chat; kept in scratchpad .yt_env (0600) for yt_day.sh, daily resume via send_later
+  00:20 PT. User will rotate it: then the new key goes in Network secrets and .yt_env is deleted.
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
 doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):

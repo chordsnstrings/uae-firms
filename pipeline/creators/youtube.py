@@ -1,6 +1,7 @@
 """YouTube creators who review / play indie games, in English, Japanese and Chinese.
 
-YouTube Data API v3 (key from env GOOGLE_PLACES_API_KEY or YOUTUBE_API_KEY; free quota 10,000 units/day).
+YouTube Data API v3 (key from env GOOGLE_PLACES_API_KEY or YOUTUBE_API_KEY, else the network secret X-Goog-Api-Key for
+www.googleapis.com injected by the proxy; free quota 10,000 units/day).
 search.list = 100 units, channels.list = 1 unit per 50 channels. Recent uploads come from the public RSS feed (no quota).
 
   python pipeline/creators/youtube.py search     # yt_search.jsonl (video hits -> channel ids), stops near the daily quota
@@ -116,7 +117,7 @@ for q, g, lang in [("8号出口 实况", "Horror", "zh-Hans"), ("星露谷物语
 
 
 def api(path, params):
-    url = f"https://www.googleapis.com/youtube/v3/{path}?" + urllib.parse.urlencode(dict(params, key=KEY))
+    url = f"https://www.googleapis.com/youtube/v3/{path}?" + urllib.parse.urlencode(dict(params, key=KEY) if KEY else params)  # no env key: proxy injects X-Goog-Api-Key
     for a in range(5):
         try:
             p = subprocess.run(["curl", "-s", "--max-time", "30", "-w", "\n%{http_code}", url], capture_output=True, text=True, timeout=40)

@@ -44,6 +44,11 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   youtube.py round 6 (45 searches) ran search..recent, `videos` stopped at 200/1640 - resume `videos`, `descs`, `descs-deep`, then
   contacts/mx/build. build.extra() merges data/interim/creators/extra/*.jsonl (podcasts/Bluesky/press sweeps stopped: none written).
 
+- 2026-12-28: new container = ALL data/ caches and the scratchpad .env key were lost (only code + published artifacts survive;
+  artifact files >11 MB can't be downloaded back). Rebuild from scratch: steam_curators list..names (free), YouTube needs the key
+  as a network secret (www.googleapis.com, header X-Goog-Api-Key - the in-chat credential form can't save that header: user adds
+  it in environment settings > Network secrets); youtube.py sends no key param when env has none. Keep keys out of /tmp files.
+
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
 doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):
 - User's games: horror, cozy, 2D platformer, board roguelike (build.MY_GAMES -> fit 0-100); Steam/PC; markets US/JP/CN;

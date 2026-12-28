@@ -457,7 +457,7 @@ def merge(rows):
         g.sort(key=lambda r: (r["platform"] != "YouTube", -r["followers"]))
         p = dict(g[0])
         p["profiles"] = [{"platform": r["platform"], "name": r["name"], "url": r["url"], "followers": r["followers"]} for r in g]
-        p["platform"] = " + ".join(sorted({r["platform"] for r in g}, key=lambda x: x != "YouTube"))
+        p["platform"] = " + ".join(sorted({r["platform"] for r in g}, key=lambda x: (x != "YouTube", x)))
         p["emails"] = list(dict.fromkeys(e for r in g for e in r["emails"]))[:6]
         p["links"] = {k: v for r in reversed(g) for k, v in r["links"].items()}
         p["curatorConnect"] = any(r.get("curatorConnect") for r in g)
@@ -524,7 +524,8 @@ def extra(rows, mx, sites=None):
         fn = x["_file"]
         emails = [e.lower() for e in ([x.get("email")] if isinstance(x.get("email"), str) else x.get("email") or []) if e and "@" in e
                   and mx.get(e.split("@")[1].lower(), True)]
-        links = {k: v for k, v in (x.get("links") or {}).items() if isinstance(v, str) and v.startswith("http")}
+        links = {("nicovideo" if k == "niconico" else k): v for k, v in (x.get("links") or {}).items()
+                 if isinstance(v, str) and v.startswith("http") and k != "mastodon"}  # mastodon dropped (robots.txt)
         for u in (links.get("website"), links.get("linktree")):  # contacts.py scan of the row's own site / link-in-bio
             s = (sites or {}).get(u or "", {})
             emails += [e for e in s.get("emails", []) if e not in emails and mx.get(e.split("@")[1].lower(), True)]
@@ -583,10 +584,13 @@ def main(write=True):
         r["score"] = score(r)
     rows.sort(key=lambda r: -r["score"])
     os.makedirs(OUT, exist_ok=True)
-    steam = lambda r: r["platform"] == "Steam curator"  # two files: artifact files are capped at 16 MB
-    for name, part in (("creators.json", [r for r in rows if not steam(r)]), ("creators_steam.json", [r for r in rows if steam(r)])):
+    # three files: artifact files are capped at 16 MB (Steam curators / YouTube + merged / other platforms from extra sweeps)
+    part_of = lambda r: ("creators_steam.json" if r["platform"] == "Steam curator" else
+                         "creators.json" if r["platform"].startswith("YouTube") or len(r.get("profiles") or []) > 1 else "creators_other.json")
+    for name in ("creators.json", "creators_steam.json", "creators_other.json"):
         with open(os.path.join(OUT, name), "w") as f:
-            f.write("[\n" + ",\n".join(bad.sub("", json.dumps(r, ensure_ascii=False, separators=(",", ":"))) for r in part) + "\n]\n")
+            f.write("[\n" + ",\n".join(bad.sub("", json.dumps(r, ensure_ascii=False, separators=(",", ":"))) for r in rows if part_of(r) == name) + "\n]\n")
+        print(f"{name}: {os.path.getsize(os.path.join(OUT, name)) / 1e6:.1f} MB", flush=True)
     os.makedirs(os.path.join(ROOT, "data", "out"), exist_ok=True)
     with open(os.path.join(ROOT, "data", "out", "creators.csv"), "w", newline="") as f:
         w = csv.writer(f)

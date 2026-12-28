@@ -124,7 +124,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   <div class="top">
     <div>
       <h1>Indie Game Creators</h1>
-      <p class="sub">Steam curators and YouTube channels that cover indie PC games, for launches in the US, Japan and China. Genres and fit come from the games each one actually reviewed or played.</p>
+      <p class="sub">Steam curators, YouTube channels, Twitch streamers, Bluesky and Niconico creators, podcasts, press and blogs that cover indie PC games, for launches in the US, Japan and China. Genres and fit come from the games each one actually reviewed or played, or from their own descriptions.</p>
     </div>
     <div class="tabs" role="group" aria-label="Market" id="market">
       <button type="button" data-m="" aria-pressed="true">All markets</button>
@@ -168,7 +168,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   <div class="count" id="count"></div>
   <div class="list" id="list"><div class="empty">Loading creators…</div></div>
   <button class="load" id="loadMore" type="button" hidden>Show 50 more</button>
-  <footer>Fit 0–100: how much of a creator's recent coverage is in that genre, where 100 means at least 30% of their games and three times the average curator's share. YouTube numbers come from each channel's last 50 uploads. Steam curators can always be reached through Steam Curator Connect (send a key from Steamworks), even without an email. Emails, X, Discord and websites come from each creator's public curator page, channel description or own website. YouTube also has a "business email" button on each channel's About page that needs a signed-in viewer. Outreach stage (Contacted → Replied → Key sent → Covered, or Declined), the channel used, notes and contacts you paste in are shared with everyone who can open this page. "Find a contact first" lists creators with no public email, X, Instagram or Discord, best fit first.</footer>
+  <footer>Fit 0–100: how much of a creator's recent coverage is in that genre, where 100 means at least 30% of their games and three times the average curator's share. YouTube numbers come from each channel's last 50 uploads. Steam curators can always be reached through Steam Curator Connect (send a key from Steamworks), even without an email. Emails, X, Discord and websites come from each creator's public curator page, channel or video descriptions, Twitch or Bluesky bio, podcast feed or own website. YouTube also has a "business email" button on each channel's About page that needs a signed-in viewer. Outreach stage (Contacted → Replied → Key sent → Covered, or Declined), the channel used, notes and contacts you paste in are shared with everyone who can open this page. "Find a contact first" lists creators with no public email, X, Instagram or Discord, best fit first.</footer>
 </div>
 
 <script>
@@ -185,12 +185,12 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   const fitOf = (f, p) => (p ? (f.fit || {})[p] || 0 : Math.max(0, ...MY.map((k) => (f.fit || {})[k] || 0)));
   const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
   const LINKS = [["x", "X"], ["discord", "Discord"], ["twitch", "Twitch"], ["youtube", "YouTube"], ["bilibili", "Bilibili"], ["nicovideo", "Niconico"], ["weibo", "Weibo"],
-    ["tiktok", "TikTok"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["patreon", "Patreon"], ["linktree", "Link page"], ["website", "Website"]];
+    ["tiktok", "TikTok"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["patreon", "Patreon"], ["linktree", "Link page"], ["bluesky", "Bluesky"], ["website", "Website"]];
   const SIX_MONTHS = new Date(Date.now() - 182 * 864e5).toISOString().slice(0, 10);
   let data = [], view = [], shown = PAGE, db = null, user = null, me = null, market = "", genre = "", pitch = "";
   const marks = new Map(), open = new Set(), queue = new Map(), names = new Map(), noteTimers = new Map();
   const STAGES = [["", "Not contacted"], ["contacted", "Contacted"], ["replied", "Replied"], ["key", "Key sent"], ["covered", "Covered"], ["declined", "Declined"]];
-  const VIA = ["Email", "YouTube business email", "Instagram DM", "X DM", "Discord", "Steam Curator Connect", "Other"];
+  const VIA = ["Email", "YouTube business email", "Instagram DM", "X DM", "Bluesky DM", "Discord", "Steam Curator Connect", "Other"];
   const FOUND = [["email", "Business email", "name@example.com"], ["instagram", "Instagram", "@handle or link"], ["x", "X", "@handle or link"], ["other", "Other", "Discord, website, agent…"]];
   const stageOf = (id) => { const o = marks.get(id) || {}; return o.stage !== undefined ? o.stage : (o.contacted ? "contacted" : ""); };
   const stageLabel = (st) => (STAGES.find(([k]) => k === st) || ["", ""])[1];
@@ -199,6 +199,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   const needsContact = (f) => !f.curatorConnect && !f.emails.length && !(f.links.x || f.links.discord || f.links.instagram) && !Object.values(foundOf(f.id)).some(Boolean);
   const ytUrl = (f) => safeUrl(((f.profiles || []).find((p) => p.platform === "YouTube") || {}).url || f.links.youtube || "");
   const aboutUrl = (f) => (ytUrl(f) ? ytUrl(f).replace(/\/$/, "") + "/about" : "");
+  const twAbout = (f) => { const m = /twitch\.tv\/([A-Za-z0-9_]{3,})/.exec((f.platform === "Twitch" ? f.url : "") || f.links.twitch || ""); return m ? `https://www.twitch.tv/${m[1]}/about` : ""; };
   let pendingApply = false;
 
   function setNotice(t) { const n = $("#notice"); n.textContent = t || ""; n.hidden = !t; }
@@ -261,7 +262,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
       (S.paidShare || 0) >= 0.1 ? `<span class="chip">Does sponsored videos</span>` : "",
       f.indieShare != null ? `<span class="chip">${Math.round(f.indieShare * 100)}% indie</span>` : "",
       f.type === "Publisher / developer" ? `<span class="chip w">Publisher curator</span>` : ""].join("");
-    const meta = [`<b>${short(f.followers)}</b> ${f.platform.startsWith("YouTube") ? "subscribers" : "followers"}`, S.medianViews ? `<b>${short(S.medianViews)}</b> views/video` : "",
+    const meta = [f.followers || /^(YouTube|Steam)/.test(f.platform) ? `<b>${short(f.followers || 0)}</b> ${f.platform.startsWith("YouTube") ? "subscribers" : "followers"}` : "", S.medianViews ? `<b>${short(S.medianViews)}</b> views/video` : "",
       esc(f.platform), esc(f.type), esc(f.market),
       f.lastActive ? "active " + esc(f.lastActive) : ""].filter(Boolean).join(" · ");
     const reach = [L.x ? `<span class="role">X</span>${lineHtml("@" + L.x.split("/").pop())}` : fd.x ? `<span class="role">X (found)</span>${lineHtml(fd.x)}` : "",
@@ -274,8 +275,9 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
         ${st ? `<div class="status-line">${esc(stageLabel(st))}${o.via ? " via " + esc(o.via) : ""}${when ? " · " + esc(new Date(when).toLocaleDateString()) : ""}</div>` : ""}</div>
       <div class="contact">${mails.length ? lineHtml(mails[0]) + (mails.length > 1 ? `<span class="role">+${mails.length - 1} more</span>` : "") : `<span class="role">No email found</span>`}
         ${!mails.length && needsContact(f) && aboutUrl(f) ? `<a class="find" href="${esc(aboutUrl(f))}" target="_blank" rel="noopener">Find contact: About page → View email address</a>` : ""}
+        ${!mails.length && needsContact(f) && !aboutUrl(f) && twAbout(f) ? `<a class="find" href="${esc(twAbout(f))}" target="_blank" rel="noopener">Find contact: Twitch About panels</a>` : ""}
         ${reach}${f.curatorConnect ? `<span class="role">Reachable via Steam Curator Connect</span>` : ""}</div>
-      <div class="links">${(f.profiles || [{ platform: f.platform, url: f.url }]).map((p) => `<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">${p.platform === "YouTube" ? "YouTube" : "Steam curator"}</a>`).join("")}
+      <div class="links">${(f.profiles || [{ platform: f.platform, url: f.url }]).map((p) => `<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">${esc(p.platform)}</a>`).join("")}
         ${LINKS.filter(([k]) => safeUrl(L[k]) && k !== "youtube").slice(0, 4).map(([k, l]) => `<a href="${esc(safeUrl(L[k]))}" target="_blank" rel="noopener">${l}</a>`).join("")}</div>
       <button class="more-btn" type="button" aria-expanded="${open.has(f.id)}" aria-label="Details for ${esc(f.name)}">${open.has(f.id) ? "−" : "+"}</button>`;
     if (open.has(f.id)) html += detailHtml(f, o);
@@ -289,8 +291,8 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
     return `<div class="detail"><div>
       <h3>About</h3>${f.description ? `<p>${esc(f.description)}</p>` : `<p class="role">No description.</p>`}
       ${(f.gamesCovered || []).length ? `<h3>Games in their recent videos</h3><p>${esc(f.gamesCovered.join(" · "))}</p>` : ""}
-      <h3>${f.platform.startsWith("YouTube") ? "Latest uploads" : "Latest reviews"}</h3>
-      ${f.recent.length ? `<ul class="recent">${f.recent.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="role">None listed.</p>`}
+      ${f.recent.length || /^(YouTube|Steam)/.test(f.platform) ? `<h3>${f.platform.startsWith("YouTube") ? "Latest uploads" : "Latest reviews"}</h3>
+      ${f.recent.length ? `<ul class="recent">${f.recent.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="role">None listed.</p>`}` : ""}
       ${(f.sampleReviews || []).length ? `<h3>How they write</h3>${f.sampleReviews.map((r) => `<blockquote>${esc(r.text)}${r.game ? ` <span class="role">on ${esc(r.game)}</span>` : ""}</blockquote>`).join("")}` : ""}
       ${outreachHtml(f, o, by)}</div>
       <div>${kpiHtml(f)}${f.fit && Object.keys(f.fit).length ? `<h3>Fit for your games</h3><div class="mini">${MY.map((k) => `<div><span>${esc(k)}</span><i style="width:${(f.fit[k] || 0)}%"></i><span>${f.fit[k] || 0}</span></div>`).join("")}</div>` : ""}
@@ -452,7 +454,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   }
 
   const getJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
-  Promise.all([getJson("creators.json"), getJson("creators_steam.json")]).then(([a, b]) => a.concat(b).sort((x, y) => y.score - x.score)).then((rows) => {
+  Promise.all([getJson("creators.json"), getJson("creators_steam.json"), getJson("creators_other.json").catch(() => [])]).then(([a, b, c]) => a.concat(b, c).sort((x, y) => y.score - x.score)).then((rows) => {
     data = rows.map((f) => ({ ...f, _text: [f.name, f.description, f.market, f.type, ...f.genres, ...f.emails, ...f.recent, ...(f.gamesCovered || []), ...(f.profiles || []).map((p) => p.name), ...Object.values(f.links)].join(" ").toLowerCase() }));
     fillSelect("#platform", counted(data.map((f) => f.platform)).map(([v, n]) => [v, `${v} (${fmt(n)})`]));
     fillSelect("#kind", counted(data.map((f) => f.type)).map(([v, n]) => [v, `${v} (${fmt(n)})`]));

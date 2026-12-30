@@ -56,6 +56,8 @@ KW_GENRE = {  # YouTube keyword cues (EN / JA / ZH), used when too few videos ma
 }
 INDIE_KW = r"indie|インディー|独立游戏|獨立遊戲|独立遊戲|next fest|steam demo|体験版|hidden gem|新作"
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,10}")
+PLATFORM_MAIL = re.compile(r"@(linktr\.ee|automattic\.com|wordpress\.com|furaffinity\.net|muckrack\.com|firstory\.me|xxxxxx\.com|"
+                           r"mysite\.com|studio\.com)$|^(privacy\w*|legal|appeals|abuse|dmca|copyright|support-fanclub|no-?reply|sample|example)@", re.I)
 JUNK = re.compile(r"\.(png|jpe?g|gif|svg|webp)$|example\.|sentry|wixpress|@(company|domain|email|yoursite)\.", re.I)
 SOCIAL = {"youtube": r"(?:youtube\.com/(?:@|channel/|c/|user/)[^\s\"'<>?#,)]+|youtu\.be/[^\s\"'<>?#,)]+)", "twitch": r"twitch\.tv/[A-Za-z0-9_]+",
           "x": r"(?:twitter|x)\.com/[A-Za-z0-9_]{2,15}\b", "discord": r"discord(?:\.gg|app\.com/invite|\.com/invite)/[A-Za-z0-9-]+",
@@ -581,6 +583,8 @@ def main(write=True):
             if not r.get("description") and b.get("bio"):
                 r["description"] = b["bio"][:300]
     rows = merge(rows)
+    for r in rows:  # platform / boilerplate inboxes picked up from link-in-bio pages, site footers and host pages
+        r["emails"] = [e for e in r["emails"] if not PLATFORM_MAIL.search(e)]
     if not write:
         return rows
     bad = re.compile(r"[�\x00-\x08\x0b\x0c\x0e-\x1f]")

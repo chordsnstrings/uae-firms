@@ -62,6 +62,8 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   openrec 219 (JP; TwitCasting fallback). extra_clean.verified(key, family) = keep-list + per-row fixes (extra/orig/<key>_keep.json,
   <key>_fixes.json), then the round-2 family cleaner. build merges twitch_bios AFTER extra() so extra-only Twitch rows get bio emails;
   twitch.py bios skips logins already read by sweeps (extra/*_raw/twitch_pages.jsonl), 4 threads, 4 s retry.
+  Live after round 3 (12-30): 20,233 creators / 4,619 emails; creators_other.json 13.9 MB - split it before adding more extra rows.
+  build.PLATFORM_MAIL drops host/boilerplate inboxes (linktr.ee press@, automattic, furaffinity, privacy/legal@, placeholders).
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
 doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):

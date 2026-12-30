@@ -496,7 +496,8 @@ def score(r):
 
 EXTRA_GENRE = {"horror": "Horror", "cozy": "Cozy", "2d platformer": "2D platformer", "board roguelike": "Board roguelike"}
 EXTRA_MARKET = {"US": "US / English", "JP": "Japan", "CN": "China"}
-EXTRA_TYPE = {"Podcast": "Podcast", "Press": "Press / outlet", "Blog": "Blog / writer", "Twitch": "Streamer", "Wikidata": "Press / outlet"}
+EXTRA_TYPE = {"Podcast": "Podcast", "Press": "Press / outlet", "Blog": "Blog / writer", "Twitch": "Streamer", "Wikidata": "Press / outlet",
+              "OPENREC": "Streamer", "TwitCasting": "Streamer"}
 
 
 def extra_rows():

@@ -5,7 +5,7 @@ repeatable. build.extra() only reads top-level *.jsonl, so orig/ and *_raw/ are 
 
 Usage: python pipeline/creators/extra_clean.py
 """
-import json, os, re, shutil, sys
+import json, os, re, shutil, sys, urllib.parse
 from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -210,7 +210,7 @@ def niconico(rows):
 
 # ---- twitch_games (SullyGnome per-game channel lists + public Twitch page JSON-LD) ----
 TW_AGENCY = re.compile(r"@(ggtalentgroup\.com|mythictalent\.com|nani\.gg|vico\.gg|clovertalent\.gg|wmeagency\.com|rodmgmt\.com|notmanagement\.no|"
-                       r"yogscast\.com|fixated\.com|loaflive\.com|3secdelay\.com|sanwa-d\.co\.jp)$", re.I)
+                       r"yogscast\.com|fixated\.com|loaflive\.com|3secdelay\.com|sanwa-d\.co\.jp|xpinfluence\.com|volos-agency\.com)$", re.I)
 TW_DROP = re.compile(r"lewdtuber|\bI stream the creation of\b", re.I)
 SITE_NOT_OWN = re.compile(r"myanimelist\.net|balatromp\.com|canva\.link|creator-spring\.com|myspreadshop\.com|acggoods\.com|designstore\.jp", re.I)
 
@@ -326,8 +326,46 @@ def hatena(rows):
     return [r for r in rows if r["id"] in keep]
 
 
+# ---- round 3 (2026-12-30): verifier keep-lists + per-row fixes in extra/orig/<key>_keep.json / <key>_fixes.json,
+# then the same family cleaner as round 2 ----
+MAIL_TYPO = {"gmial.com": "gmail.com", "gmai.com": "gmail.com", "gamil.com": "gmail.com"}
+NO_EMAIL = {"rumimaru@seigura.com", "noixstaff@st-noix.jp"}  # openrec: programme fan-mail / agency inboxes
+POD_DROP = re.compile(r"\besports?\b|\bCDL\b|\bCS2\b|counter-?strike|\bOpTic\b|\bLCK\b|\bLEC\b|\bLCS\b|\bigaming\b|casino|"
+                      r"\bslots?\b|gambl|betting|NotebookLM|Gemini Notebook|AI[- ]generated|horror movies", re.I)
+
+
+def verified(key, family=None):
+    def fn(rows):
+        keep = set(json.load(open(os.path.join(ORIG, key + "_keep.json"))))
+        fp = os.path.join(ORIG, key + "_fixes.json")
+        fixes = json.load(open(fp)) if os.path.exists(fp) else {}
+        out = []
+        for r in rows:
+            if r["id"] not in keep:
+                continue
+            fx = dict(fixes.get(r["id"], {}))
+            yt = fx.pop("_yt", None)  # verifier's better YouTube link (handle resembling the login)
+            r.update(fx)
+            if yt:
+                r.setdefault("links", {})["youtube"] = yt
+            em = r.get("email") or []
+            em = [e.strip() for e in ([em] if isinstance(em, str) else em) if e]
+            em = [e.split("@")[0] + "@" + MAIL_TYPO.get(e.split("@")[-1].lower(), e.split("@")[-1]) for e in em]
+            r["email"] = [e for e in em if e.lower() not in NO_EMAIL]
+            L = r.get("links") or {}
+            if "%" in L.get("youtube", ""):
+                L["youtube"] = urllib.parse.unquote(L["youtube"])
+            if key == "podcasts2" and POD_DROP.search(f"{r.get('name', '')} {r.get('description', '')}"):
+                continue
+            out.append(r)
+        return family(out) if family else out
+    return fn
+
+
 CLEAN = {"podcasts": podcasts, "bluesky": bluesky, "press": press, "niconico": niconico, "twitch_games": twitch_games,
-         "wikidata": wikidata, "hatena": hatena}
+         "wikidata": wikidata, "hatena": hatena,
+         "twitch_games2": verified("twitch_games2", twitch_games), "bluesky2": verified("bluesky2", bluesky),
+         "press2": verified("press2", press), "podcasts2": verified("podcasts2", podcasts), "openrec": verified("openrec")}
 
 
 def main():

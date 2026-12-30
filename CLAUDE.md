@@ -58,6 +58,10 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   Run order: extra_clean -> twitch.py bios -> contacts.py -> contacts.py mx -> build.py (wikidata enrichment needs yt_channels).
   Podcast Index needs a free dev key (ask); Huya/Douyu likely blocked. Backup: pipeline/creators/backup.sh <dir> -> part*.bin (4 MB) ->
   private artifact "Creators data backup" slug a7012096-74d2-4b07-a7fa-754a2bf02bbd (restore: read_file paths, cat, tar -xJf).
+  Round 3 (2026-12-30, workflow + verifiers, all policy-OK): twitch_games2 2,926 / bluesky2 2,703 / press2 33 / podcasts2 93 /
+  openrec 219 (JP; TwitCasting fallback). extra_clean.verified(key, family) = keep-list + per-row fixes (extra/orig/<key>_keep.json,
+  <key>_fixes.json), then the round-2 family cleaner. build merges twitch_bios AFTER extra() so extra-only Twitch rows get bio emails;
+  twitch.py bios skips logins already read by sweeps (extra/*_raw/twitch_pages.jsonl), 4 threads, 4 s retry.
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
 doc id = creator id with unsafe chars -> "_", field `creator` holds the real id):

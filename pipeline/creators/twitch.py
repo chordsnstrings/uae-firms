@@ -9,7 +9,7 @@ The app access token is a network secret the proxy adds to requests for api.twit
 from env TWITCH_CLIENT_ID. Panels on a channel's About page (where most business emails sit) are not in the official API and are
 left for a manual look, like YouTube About pages.
 """
-import html, json, os, re, subprocess, sys, time, urllib.parse
+import glob, html, json, os, re, subprocess, sys, time, urllib.parse
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -133,7 +133,7 @@ def bio(login):
         m = re.search(r'<meta property="og:description" content="([^"]*)"', page)
         if m:
             break
-        time.sleep(10 * (attempt + 1))
+        time.sleep(4 * (attempt + 1))  # an uncached page usually serves in full ~4 s later
     text = html.unescape(m.group(1)) if m else ""
     text = re.sub(r"\s*[—-]?\s*[^—]*?\s*streams live on Twitch! Check out their videos, sign up to chat, and join their community\.\s*$", "", text).strip()
     return {"login": login, "ok": bool(m), "bio": text}
@@ -144,12 +144,14 @@ def cmd_bios():
     import build
     logins = sorted({m.group(1).lower() for r in build.main(write=False)
                      for m in [re.search(r"twitch\.tv/([A-Za-z0-9_]{3,25})", r["links"].get("twitch", ""))] if m} - {"videos", "directory", "settings"}
-                    - {x["id"].split(":", 1)[1] for x in build.extra_rows() if x["_file"] == "twitch_games.jsonl"})  # page already read by that sweep
+                    - {x["id"].split(":", 1)[1] for x in build.extra_rows() if x["_file"] == "twitch_games.jsonl"}  # page already read by that sweep
+                    - {p["login"] for f in glob.glob(os.path.join(build.D, "extra", "*_raw", "twitch_pages.jsonl"))
+                       for p in map(json.loads, open(f)) if p.get("ok")})  # pages read by later Twitch sweeps
     old = {b["login"]: b for b in map(json.loads, open(BIOS_F))} if os.path.exists(BIOS_F) else {}
     have = {k for k, b in old.items() if b["ok"]}  # failed reads are retried
     todo = [x for x in logins if x not in have]
     print(f"{len(logins)} Twitch channels linked, {len(todo)} to read", flush=True)
-    with open(BIOS_F, "a") as fh, ThreadPoolExecutor(2) as ex:
+    with open(BIOS_F, "a") as fh, ThreadPoolExecutor(4) as ex:  # ~1 request/s overall
         for b in ex.map(bio, todo):
             b.update(emails=build.emails_in(b["bio"]), social=build.socials(b["bio"]))
             fh.write(json.dumps(b, ensure_ascii=False) + "\n"); fh.flush()

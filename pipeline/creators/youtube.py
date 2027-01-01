@@ -216,7 +216,13 @@ def cmd_featured(min_fit=40):
         for cid in todo:
             if quota() + 1 > DAILY_CAP:
                 print("daily quota reached"); return
-            j = api("channelSections", {"part": "snippet,contentDetails", "channelId": cid}); quota(1)
+            try:
+                j = api("channelSections", {"part": "snippet,contentDetails", "channelId": cid})
+            except RuntimeError as e:  # deleted / terminated channel: record it as featuring nobody and go on
+                if not str(e).startswith("404"):
+                    raise
+                j = {}
+            quota(1)
             ch = [c for s in j.get("items", []) if s["snippet"]["type"] == "multiplechannels" for c in s.get("contentDetails", {}).get("channels", [])]
             fh.write(json.dumps({"id": cid, "featured": [c for c in dict.fromkeys(ch) if c != cid]}) + "\n"); fh.flush()
 

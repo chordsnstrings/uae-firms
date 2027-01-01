@@ -454,7 +454,10 @@ footer { color: var(--muted); font-size: .82rem; max-width: 92ch }
   }
 
   const getJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
-  Promise.all([getJson("creators.json"), getJson("creators_steam.json"), getJson("creators_other.json").catch(() => [])]).then(([a, b, c]) => a.concat(b, c).sort((x, y) => y.score - x.score)).then((rows) => {
+  const opt = (u) => getJson(u).catch(() => []);  // optional parts: build.py splits any data file over 12 MB into _2/_3
+  Promise.all([getJson("creators.json"), getJson("creators_steam.json"), opt("creators_other.json"),
+    ...["creators", "creators_steam", "creators_other"].flatMap((n) => [opt(n + "_2.json"), opt(n + "_3.json")])])
+    .then((parts) => { const seen = new Set(); return parts.flat().filter((r) => !seen.has(r.id) && seen.add(r.id)).sort((x, y) => y.score - x.score); }).then((rows) => {
     data = rows.map((f) => ({ ...f, _text: [f.name, f.description, f.market, f.type, ...f.genres, ...f.emails, ...f.recent, ...(f.gamesCovered || []), ...(f.profiles || []).map((p) => p.name), ...Object.values(f.links)].join(" ").toLowerCase() }));
     fillSelect("#platform", counted(data.map((f) => f.platform)).map(([v, n]) => [v, `${v} (${fmt(n)})`]));
     fillSelect("#kind", counted(data.map((f) => f.type)).map(([v, n]) => [v, `${v} (${fmt(n)})`]));

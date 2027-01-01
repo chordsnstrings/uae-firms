@@ -62,7 +62,9 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   openrec 219 (JP; TwitCasting fallback). extra_clean.verified(key, family) = keep-list + per-row fixes (extra/orig/<key>_keep.json,
   <key>_fixes.json), then the round-2 family cleaner. build merges twitch_bios AFTER extra() so extra-only Twitch rows get bio emails;
   twitch.py bios skips logins already read by sweeps (extra/*_raw/twitch_pages.jsonl), 4 threads, 4 s retry.
-  Live after round 3 (12-30): 20,233 creators / 4,619 emails; creators_other.json 13.9 MB - split it before adding more extra rows.
+  2027-01-01: YouTube rebuild done (286/286 searches, 5 days) + featured channels rerun -> live 23,345 creators / 5,474 emails.
+  build.py splits any data file over 12 MB into <name>_2/_3.json (page loads the parts that exist, dedupes by id; publish must
+  remove stale parts). Day 6 (01-02): videos/descs for ~600 channels left + featured for new fit>=40 channels, then final republish.
   build.PLATFORM_MAIL drops host/boilerplate inboxes (linktr.ee press@, automattic, furaffinity, privacy/legal@, placeholders).
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
@@ -118,10 +120,9 @@ field `trainer` = real id; dashboard_trainers/*.json gitignored):
   Client-Id (public) from env TWITCH_CLIENT_ID. games -> most-watched archive VODs last month per game (any/ja/zh) + live streams ->
   users bios. Panels (About page) are not in Helix: manual, like YouTube About pages. Not yet run (token rejected 2026-12-06; user to redo).
 - Dashboard data split (16 MB file cap): trainers.json + trainers_us.json (US Google Maps, empty fields dropped); creators.json (YouTube + merged) +
-  creators_steam.json (Steam curators) + creators_other.json (extra-sweep platforms; page tolerates it missing). Rows with followers 0
+  creators_steam.json (Steam curators) + creators_other.json (extra-sweep platforms), each with optional _2/_3 parts. Rows with followers 0
   (podcasts/press/blogs: size unknown) are never hidden by the Followers filter.
-- 2026-12-29: user OK'd republishing the creators dashboard mid-rebuild (live = day-2 build, 13,578 creators / 2,821 emails, YouTube
-  1,964 of ~6,300); republish again when the YouTube rebuild (286 searches, 140 done) completes.
+- 2026-12-29: user OK'd republishing the creators dashboard mid-rebuild (and again 12-30: "publish ... and find out more").
 - More streamer emails (no Twitch key): twitch.py `bios` reads og:description of twitch.tv/<login> (robots.txt allows) for every Twitch
   link in the build, 2 threads + retries -> twitch_bios.jsonl; build merges bio emails/socials into the row; contacts.urls adds bio
   linktree/sites. youtube.py round 5 = 48 searches with eventType=completed (past live streams) of genre games EN/JA/ZH (Q 6th item = params).

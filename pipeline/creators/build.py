@@ -6,7 +6,7 @@ A creator "covers" a genre when its share of their games is >= 15% and >= 1.2x t
 Fit = how strongly they cover each of the user's four game types (horror, cozy, 2D platformer, board roguelike).
 Rows for the same person on Steam and YouTube are merged (shared links, X handle, email or exact name).
 """
-import csv, html, json, math, os, re, statistics, time
+import csv, glob, html, json, math, os, re, statistics, time
 from collections import Counter, defaultdict
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
@@ -595,10 +595,17 @@ def main(write=True):
     # three files: artifact files are capped at 16 MB (Steam curators / YouTube + merged / other platforms from extra sweeps)
     part_of = lambda r: ("creators_steam.json" if r["platform"] == "Steam curator" else
                          "creators.json" if r["platform"].startswith("YouTube") or len(r.get("profiles") or []) > 1 else "creators_other.json")
+    # a file over 12 MB is split into <name>.json, <name>_2.json, <name>_3.json (the page loads the parts that exist)
+    for old_part in glob.glob(os.path.join(OUT, "creators*_[0-9].json")):
+        os.remove(old_part)
     for name in ("creators.json", "creators_steam.json", "creators_other.json"):
-        with open(os.path.join(OUT, name), "w") as f:
-            f.write("[\n" + ",\n".join(bad.sub("", json.dumps(r, ensure_ascii=False, separators=(",", ":"))) for r in rows if part_of(r) == name) + "\n]\n")
-        print(f"{name}: {os.path.getsize(os.path.join(OUT, name)) / 1e6:.1f} MB", flush=True)
+        lines = [bad.sub("", json.dumps(r, ensure_ascii=False, separators=(",", ":"))) for r in rows if part_of(r) == name]
+        n = min(3, 1 + sum(len(l.encode()) + 2 for l in lines) // 12_000_000)
+        for i in range(n):
+            part = name if i == 0 else name.replace(".json", f"_{i + 1}.json")
+            with open(os.path.join(OUT, part), "w") as f:
+                f.write("[\n" + ",\n".join(lines[i::n]) + "\n]\n")
+            print(f"{part}: {os.path.getsize(os.path.join(OUT, part)) / 1e6:.1f} MB", flush=True)
     os.makedirs(os.path.join(ROOT, "data", "out"), exist_ok=True)
     with open(os.path.join(ROOT, "data", "out", "creators.csv"), "w", newline="") as f:
         w = csv.writer(f)

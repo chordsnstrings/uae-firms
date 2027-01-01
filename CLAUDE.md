@@ -123,6 +123,10 @@ field `trainer` = real id; dashboard_trainers/*.json gitignored):
   creators_steam.json (Steam curators) + creators_other.json (extra-sweep platforms), each with optional _2/_3 parts. Rows with followers 0
   (podcasts/press/blogs: size unknown) are never hidden by the Followers filter.
 - 2026-12-29: user OK'd republishing the creators dashboard mid-rebuild (and again 12-30: "publish ... and find out more").
+- X DMs (researched 2027-01-01, docs.x.com): API pay-per-use $0.015/DM + $0.010/user lookup, 500 DMs/day account cap, but X Developer
+  Guidelines ban bulk/unsolicited DMs ("Send DMs: only after user DMs you first") and X Chat message requests to non-followers are
+  Enterprise-only -> no automated DM sender. Advised: manual personalised DMs, promoted post to a custom audience of the handles
+  (min 100), Keymailer / Curator Connect. Option offered: read-only lookup of which handles accept DMs (~$57 credits, user's token).
 - More streamer emails (no Twitch key): twitch.py `bios` reads og:description of twitch.tv/<login> (robots.txt allows) for every Twitch
   link in the build, 2 threads + retries -> twitch_bios.jsonl; build merges bio emails/socials into the row; contacts.urls adds bio
   linktree/sites. youtube.py round 5 = 48 searches with eventType=completed (past live streams) of genre games EN/JA/ZH (Q 6th item = params).

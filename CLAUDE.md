@@ -64,7 +64,8 @@ UAE finance firms (separate artifact, page dashboard_uae/index.html, db collecti
   twitch.py bios skips logins already read by sweeps (extra/*_raw/twitch_pages.jsonl), 4 threads, 4 s retry.
   2027-01-01: YouTube rebuild done (286/286 searches, 5 days) + featured channels rerun -> live 23,345 creators / 5,474 emails.
   build.py splits any data file over 12 MB into <name>_2/_3.json (page loads the parts that exist, dedupes by id; publish must
-  remove stale parts). Day 6 (01-02): videos/descs for ~600 channels left + featured for new fit>=40 channels, then final republish.
+  remove stale parts). 2027-01-02 final (day 6): all per-channel steps done; live 23,877 creators / 5,693 emails (YouTube 6,638 rows,
+  1,982 with email). No more days scheduled; optional: another `featured` round (1 unit/channel) for newly found fit>=40 channels.
   build.PLATFORM_MAIL drops host/boilerplate inboxes (linktr.ee press@, automattic, furaffinity, privacy/legal@, placeholders).
 
 Indie game creators (separate artifact, page dashboard_creators/index.html, db collection `creator_outreach`,
